@@ -1,0 +1,4 @@
+{
+    "cmake.sourceDirectory": "D:/ESP32/ESP32S3-main/xiaozhi-esp32-1.8.2/xiaozhi-esp32-1.8.2",
+    "idf.portWin": "COM6"
+}

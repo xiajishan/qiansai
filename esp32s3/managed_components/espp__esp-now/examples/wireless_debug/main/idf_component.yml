@@ -1,0 +1,8 @@
+dependencies:
+  esp-now: {}
+  espressif/mdns:
+    rules:
+    - if: idf_version >=5.0
+    version: ^1.0.7
+  idf:
+    version: '>=4.4'

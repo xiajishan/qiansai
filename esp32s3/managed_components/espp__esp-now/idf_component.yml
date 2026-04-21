@@ -1,0 +1,12 @@
+dependencies:
+  cmake_utilities: 0.*
+  idf: '>=5.0'
+description: This package provides enhanced ESP-NOW functions which will be easy to
+  integrate into product.
+issues: https://github.com/esp-cpp/esp-now/issues
+repository: git://github.com/esp-cpp/esp-now.git
+repository_info:
+  commit_sha: da449fc28e590f9984175ba5be97ea84856da665
+  path: .
+url: https://github.com/esp-cpp/esp-now
+version: 1.0.5
