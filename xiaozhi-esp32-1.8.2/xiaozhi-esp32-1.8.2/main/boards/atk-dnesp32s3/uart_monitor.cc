@@ -4,6 +4,7 @@
 #include "assets/lang_config.h"
 #include "board.h"
 #include "display/display.h"
+#include "mcp_server.h"
 #include <esp_log.h>
 #include <string.h>
 
@@ -11,7 +12,8 @@
 #define BUF_SIZE 128
 
 UartMonitor::UartMonitor(uart_port_t uart_num)
-    : uart_num_(uart_num), task_handle_(nullptr), alert_active_(false), buzzer_callback_(nullptr) {
+    : uart_num_(uart_num), task_handle_(nullptr), alert_active_(false), 
+      buzzer_callback_(nullptr), current_floor_(1), initialized_(false) {
 }
 
 UartMonitor::~UartMonitor() {
@@ -53,6 +55,7 @@ void UartMonitor::Start() {
         return;
     }
 
+    initialized_ = true;
     ESP_LOGI(TAG, "UART 监控已启动！");
     ESP_LOGI(TAG, "GPIO配置: TX=%d, RX=%d", ALERT_UART_TX_PIN, ALERT_UART_RX_PIN);
     ESP_LOGI(TAG, "波特率: %d", ALERT_UART_BAUD_RATE);
@@ -62,6 +65,9 @@ void UartMonitor::Start() {
     const char* init_msg = "ESP32 UART Ready\r\n";
     uart_write_bytes(uart_num_, init_msg, strlen(init_msg));
     ESP_LOGI(TAG, "已发送开机调试信息: %s", init_msg);
+
+    // 注册 MCP 工具
+    RegisterMcpTools();
 
     // 创建接收任务
     BaseType_t task_ret = xTaskCreate(UartTask, "uart_monitor_task", 4096, this, 5, &task_handle_);
@@ -77,7 +83,108 @@ void UartMonitor::Stop() {
         vTaskDelete(task_handle_);
         task_handle_ = nullptr;
     }
-    uart_driver_delete(uart_num_);
+    if (initialized_) {
+        uart_driver_delete(uart_num_);
+        initialized_ = false;
+    }
+}
+
+void UartMonitor::RegisterMcpTools() {
+    auto& server = McpServer::GetInstance();
+    
+    // 获取当前楼层
+    server.AddTool("电梯.获取当前楼层", "获取电梯当前所在楼层",
+                   PropertyList(), [this](const PropertyList&) {
+                       ESP_LOGI(TAG, "获取当前楼层: %d", current_floor_);
+                       return current_floor_;
+                   });
+    
+    // 去一楼
+    server.AddTool("电梯.去一楼", "控制电梯前往一楼",
+                   PropertyList(), [this](const PropertyList&) {
+                       ESP_LOGI(TAG, "收到指令：前往一楼");
+                       if (SendElevatorToFloor(1)) {
+                           ESP_LOGI(TAG, "电梯已前往一楼");
+                           return true;
+                       }
+                       return false;
+                   });
+    
+    // 去二楼
+    server.AddTool("电梯.去二楼", "控制电梯前往二楼",
+                   PropertyList(), [this](const PropertyList&) {
+                       ESP_LOGI(TAG, "收到指令：前往二楼");
+                       if (SendElevatorToFloor(2)) {
+                           ESP_LOGI(TAG, "电梯已前往二楼");
+                           return true;
+                       }
+                       return false;
+                   });
+    
+    // 去三楼
+    server.AddTool("电梯.去三楼", "控制电梯前往三楼",
+                   PropertyList(), [this](const PropertyList&) {
+                       ESP_LOGI(TAG, "收到指令：前往三楼");
+                       if (SendElevatorToFloor(3)) {
+                           ESP_LOGI(TAG, "电梯已前往三楼");
+                           return true;
+                       }
+                       return false;
+                   });
+    
+    // 去四楼
+    server.AddTool("电梯.去四楼", "控制电梯前往四楼",
+                   PropertyList(), [this](const PropertyList&) {
+                       ESP_LOGI(TAG, "收到指令：前往四楼");
+                       if (SendElevatorToFloor(4)) {
+                           ESP_LOGI(TAG, "电梯已前往四楼");
+                           return true;
+                       }
+                       return false;
+                   });
+    
+    // 去指定楼层（带参数）
+    server.AddTool("电梯.去指定楼层", "控制电梯前往指定楼层（1-4楼）",
+                   PropertyList({
+                       Property("楼层", kPropertyTypeInteger, 1, 4)
+                   }), [this](const PropertyList& properties) {
+                       int floor = properties["楼层"].value<int>();
+                       ESP_LOGI(TAG, "收到指令：前往%d楼", floor);
+                       if (SendElevatorToFloor(floor)) {
+                           ESP_LOGI(TAG, "电梯已前往%d楼", floor);
+                           return true;
+                       }
+                       return false;
+                   });
+    
+    ESP_LOGI(TAG, "电梯 MCP 工具注册完成");
+}
+
+bool UartMonitor::SendElevatorToFloor(int floor) {
+    if (!initialized_) {
+        ESP_LOGE(TAG, "UART 未初始化，无法发送指令");
+        return false;
+    }
+    
+    // 检查楼层是否有效
+    if (!IsValidFloor(floor)) {
+        ESP_LOGW(TAG, "无效的楼层: %d，只支持1-4楼", floor);
+        return false;
+    }
+    
+    // 构建指令: "F:1", "F:2" 等，不需要换行符
+    char cmd[8];
+    snprintf(cmd, sizeof(cmd), "F:%d", floor);
+    
+    int len = uart_write_bytes(uart_num_, cmd, strlen(cmd));
+    if (len < 0) {
+        ESP_LOGE(TAG, "UART 发送失败");
+        return false;
+    }
+    
+    current_floor_ = floor;
+    ESP_LOGI(TAG, "已发送楼层指令: %s", cmd);
+    return true;
 }
 
 void UartMonitor::UartTask(void* param) {

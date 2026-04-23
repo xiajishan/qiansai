@@ -65,26 +65,24 @@ static esp_err_t tool_elevator_control_execute(const char *input_json, char *out
         return ESP_ERR_INVALID_ARG;
     }
 
-    cJSON *dir = cJSON_GetObjectItem(root, "direction");
-    if (!cJSON_IsString(dir)) {
+    cJSON *floor = cJSON_GetObjectItem(root, "floor");
+    if (!cJSON_IsNumber(floor)) {
         cJSON_Delete(root);
-        snprintf(output, output_size, "Error: missing 'direction' parameter");
+        snprintf(output, output_size, "Error: missing 'floor' parameter");
         return ESP_ERR_INVALID_ARG;
     }
 
-    esp_err_t ret;
-    if (strcmp(dir->valuestring, "up") == 0) {
-        ret = elevator_go_up(output, output_size);
-    } else if (strcmp(dir->valuestring, "down") == 0) {
-        ret = elevator_go_down(output, output_size);
-    } else {
-        snprintf(output, output_size, "Error: direction must be 'up' or 'down'");
-        ret = ESP_ERR_INVALID_ARG;
+    int target_floor = floor->valueint;
+    if (target_floor < 1 || target_floor > 255) {
+        cJSON_Delete(root);
+        snprintf(output, output_size, "Error: floor must be between 1 and 255");
+        return ESP_ERR_INVALID_ARG;
     }
 
+    esp_err_t ret = elevator_go_to_floor((uint8_t)target_floor, output, output_size);
+
     cJSON_Delete(root);
-    /* ESP_ERR_INVALID_STATE means "already at that floor" — message already set, return OK to LLM */
-    return (ret == ESP_ERR_INVALID_STATE) ? ESP_OK : ret;
+    return ret;
 }
 
 static void register_tool(const mimi_tool_t *tool)
@@ -321,13 +319,13 @@ esp_err_t tool_registry_init(void)
 
     mimi_tool_t ec = {
         .name = "elevator_control",
-        .description = "控制电梯在楼上或楼下等待。收到'让电梯在楼上等待'等语义时direction='up'，收到'让电梯在楼下等待'等语义时direction='down'。",
+        .description = "控制电梯前往指定楼层。当用户说'去3楼'、'到5层'、'把电梯调到1楼'等指令时，提取楼层数字并调用此工具。",
         .input_schema_json =
             "{\"type\":\"object\","
             "\"properties\":{"
-            "\"direction\":{\"type\":\"string\",\"description\":\"目标楼层方向: 'up'=楼上等待, 'down'=楼下等待\",\"enum\":[\"up\",\"down\"]}"
+            "\"floor\":{\"type\":\"integer\",\"description\":\"目标楼层号(1-255)，例如用户说去3楼则floor=3\",\"minimum\":1,\"maximum\":255}"
             "},"
-            "\"required\":[\"direction\"]}",
+            "\"required\":[\"floor\"]}",
         .execute = tool_elevator_control_execute,
     };
     register_tool(&ec);

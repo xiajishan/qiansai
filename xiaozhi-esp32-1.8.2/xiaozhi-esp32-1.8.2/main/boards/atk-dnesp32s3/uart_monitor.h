@@ -12,11 +12,14 @@ private:
     TaskHandle_t task_handle_;
     bool alert_active_;
     std::function<void(bool)> buzzer_callback_;
+    int current_floor_;
+    bool initialized_;
 
     static void UartTask(void* param);
     void ProcessUartData();
     void TriggerAlert();
     void DismissAlert();
+    void RegisterMcpTools();
 
 public:
     explicit UartMonitor(uart_port_t uart_num);
@@ -26,6 +29,11 @@ public:
     void Stop();
     void SetBuzzerCallback(std::function<void(bool)> cb) { buzzer_callback_ = cb; }
     bool IsAlertActive() const { return alert_active_; }
+    
+    // 电梯控制功能
+    bool SendElevatorToFloor(int floor);
+    int GetCurrentFloor() const { return current_floor_; }
+    bool IsValidFloor(int floor) const { return floor >= 1 && floor <= 4; }
 };
 
 #endif // UART_MONITOR_H

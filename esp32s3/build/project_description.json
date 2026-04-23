@@ -1,7 +1,7 @@
 {
     "version":            "1.1",
     "project_name":       "01_led",
-    "project_version":    "faa74f9-dirty",
+    "project_version":    "ef8a9f9-dirty",
     "project_path":       "D:/ESP32/ESP32S3-main/esp32s3",
     "idf_path":           "D:/Espressif/frameworks/esp-idf-v5.3.1",
     "build_dir":          "D:/ESP32/ESP32S3-main/esp32s3/build",
@@ -1210,7 +1210,7 @@
             "managed_reqs": [],
             "managed_priv_reqs": [ "espp__esp-now" ],
             "file": "D:/ESP32/ESP32S3-main/esp32s3/build/esp-idf/main/libmain.a",
-            "sources": [ "D:/ESP32/ESP32S3-main/esp32s3/main/espnow_sender.c", "D:/ESP32/ESP32S3-main/esp32s3/main/pca9685.c", "D:/ESP32/ESP32S3-main/esp32s3/main/i2c_bus.c", "D:/ESP32/ESP32S3-main/esp32s3/main/main.c" ],
+            "sources": [ "D:/ESP32/ESP32S3-main/esp32s3/main/elevator_ctrl.c", "D:/ESP32/ESP32S3-main/esp32s3/main/espnow_sender.c", "D:/ESP32/ESP32S3-main/esp32s3/main/pca9685.c", "D:/ESP32/ESP32S3-main/esp32s3/main/i2c_bus.c", "D:/ESP32/ESP32S3-main/esp32s3/main/main.c" ],
             "include_dirs": [ "." ]
         },
         "mbedtls": {

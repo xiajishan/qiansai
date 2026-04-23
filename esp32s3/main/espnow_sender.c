@@ -1,6 +1,8 @@
 #include "espnow_sender.h"
+#include "elevator_ctrl.h"
 
 #include <string.h>
+#include <stdlib.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/event_groups.h"
@@ -48,6 +50,28 @@ static void send_cb(const uint8_t *mac, esp_now_send_status_t status)
              status == ESP_NOW_SEND_SUCCESS ? "OK" : "FAIL");
 }
 
+static void recv_cb(const esp_now_recv_info_t *info, const uint8_t *data, int len)
+{
+    // 打印原始数据，方便调试
+    char buf[64] = {0};
+    int copy_len = len < (int)(sizeof(buf) - 1) ? len : (int)(sizeof(buf) - 1);
+    memcpy(buf, data, copy_len);
+    ESP_LOGI(TAG, "ESP-NOW recv %d bytes from " MACSTR ": '%s'", len, MAC2STR(info->src_addr), buf);
+
+    // 格式: "F:<floor_num>", 例如 "F:3"
+    if (len < 3) return;
+    if (data[0] != 'F' || data[1] != ':') return;
+
+    int floor = atoi((const char *)&data[2]);
+    ESP_LOGI(TAG, "floor cmd: %d", floor);
+
+    if (floor < 1 || floor > ELEVATOR_FLOORS) {
+        ESP_LOGW(TAG, "floor %d out of range (1~%d)", floor, ELEVATOR_FLOORS);
+        return;
+    }
+    elevator_cmd_send((elevator_cmd_t)floor);
+}
+
 esp_err_t espnow_sender_init(void)
 {
     s_wifi_event_group = xEventGroupCreate();
@@ -85,6 +109,7 @@ esp_err_t espnow_sender_init(void)
 
     ESP_ERROR_CHECK(esp_now_init());
     ESP_ERROR_CHECK(esp_now_register_send_cb(send_cb));
+    ESP_ERROR_CHECK(esp_now_register_recv_cb(recv_cb));
 
     ESP_LOGI(TAG, "ESP-NOW sender ready");
     return ESP_OK;

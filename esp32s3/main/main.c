@@ -6,13 +6,14 @@
 #include "pca9685.h"
 #include "nvs_flash.h"
 #include "espnow_sender.h"
+#include "elevator_ctrl.h"
 #include <string.h>
 
 /* mimiclaw MAC — 烧录前先用 idf.py monitor 查看 mimiclaw 启动日志里的 MAC 地址，填在这里 */
 static const uint8_t MIMICLAW_MAC[6] = {0xB4, 0x3A, 0x45, 0xA6, 0xB9, 0xD8};
 
 static const char *TAG = "bridge";
-
+ 
 /* UART2 — K230 side */
 #define UART2_PORT  UART_NUM_2
 #define UART2_TX    19
@@ -56,7 +57,6 @@ static void uart_setup(uart_port_t port, int tx, int rx)
 static void uart2_rx_task(void *arg)
 {
     uint8_t buf[BUF_SIZE];
-    static uint8_t count_1 = 0;  /* Counter for '1' characters */
 
     while (1) {
         int len = uart_read_bytes(UART2_PORT, buf, sizeof(buf) - 1, pdMS_TO_TICKS(20));
@@ -67,27 +67,16 @@ static void uart2_rx_task(void *arg)
 
         for (int i = 0; i < len; i++) {
             if (buf[i] == '1') {
-                count_1++;
-                ESP_LOGI(TAG, "[UART2] received '1', count=%d/10", count_1);
-                uart_write_bytes(UART2_PORT, "ACK\r\n", 5);
-
-                /* Send '1' via ESP-NOW only when count reaches 10 */
-                if (count_1 >= 3) {
-                    uart_write_bytes(UART1_PORT, "1", 1);
-                    ESP_LOGI(TAG, "[UART1] sent '1' to slave");
-                    espnow_sender_send(MIMICLAW_MAC, (uint8_t *)"1", 1);
-                    ESP_LOGI(TAG, "[ESPNOW] sent '1' to mimiclaw (count reached 10)");
-                    uart_write_bytes(UART2_PORT, "SENT_1\r\n", 8);
-                    count_1 = 0;  /* Reset counter */
-                }
+                uart_write_bytes(UART1_PORT, "1#1", 3);
+                ESP_LOGI(TAG, "[UART1] sent '1#1' to slave");
+                uart_write_bytes(UART2_PORT, "YES\r\n", 5);
+                espnow_sender_send(MIMICLAW_MAC, (uint8_t *)"1", 1);
+                ESP_LOGI(TAG, "[ESPNOW] sent '1' to mimiclaw");
             } else if (buf[i] == '0') {
-                /* Send '0' immediately via ESP-NOW */
-                uart_write_bytes(UART1_PORT, "0", 1);
-                ESP_LOGI(TAG, "[UART1] sent '0' to slave");
+                uart_write_bytes(UART1_PORT, "1#0", 3);
+                ESP_LOGI(TAG, "[UART1] sent '1#0' to slave");
                 espnow_sender_send(MIMICLAW_MAC, (uint8_t *)"0", 1);
-                ESP_LOGI(TAG, "[ESPNOW] sent '0' to mimiclaw (immediate)");
-                uart_write_bytes(UART2_PORT, "SENT_0\r\n", 8);
-                count_1 = 0;  /* Reset '1' counter when '0' is received */
+                ESP_LOGI(TAG, "[ESPNOW] sent '0' to mimiclaw");
             }
         }
     }
@@ -105,7 +94,15 @@ static void uart1_rx_task(void *arg)
         buf[len] = '\0';
         if (buf[0] == '\0') continue;
         ESP_LOGI(TAG, "[UART1] rx from slave: [%s]", buf);
-        /* TODO: handle slave responses here */
+
+        /* Parse 1#F:X command and control elevator */
+        if (len >= 5 && buf[0] == '1' && buf[1] == '#' && buf[2] == 'F' && buf[3] == ':') {
+            int floor = buf[4] - '0';  // Convert char to int
+            if (floor >= 1 && floor <= ELEVATOR_FLOORS) {
+                ESP_LOGI(TAG, "[UART1] elevator command: floor %d", floor);
+                elevator_cmd_send((elevator_cmd_t)floor);
+            }
+        }
     }
 }
 
@@ -139,6 +136,7 @@ void app_main(void)
     uart_setup(UART2_PORT, UART2_TX, UART2_RX);
     uart_write_bytes(UART2_PORT, "READY\r\n", 7);
 
+    ESP_ERROR_CHECK(elevator_ctrl_init());
     ESP_ERROR_CHECK(espnow_sender_init());
 
     /* I2C + PCA9685 init */
