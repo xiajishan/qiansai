@@ -34,6 +34,12 @@ public:
     bool SendElevatorToFloor(int floor);
     int GetCurrentFloor() const { return current_floor_; }
     bool IsValidFloor(int floor) const { return floor >= 1 && floor <= 4; }
+    
+    // 风扇控制功能
+    bool SendFanCommand(const char* cmd);
+    
+    // 紧急求救功能
+    bool SendEmergencySignal();
 };
 
 #endif // UART_MONITOR_H

@@ -1,6 +1,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "driver/uart.h"
+#include "driver/gpio.h"
 #include "esp_log.h"
 #include "i2c_bus.h"
 #include "pca9685.h"
@@ -8,6 +9,10 @@
 #include "espnow_sender.h"
 #include "elevator_ctrl.h"
 #include <string.h>
+
+/* GPIO for fan control */
+#define FAN_GPIO_PIN    GPIO_NUM_2
+gpio_num_t g_fan_gpio_pin = FAN_GPIO_PIN;  /* Global for external access */
 
 /* mimiclaw MAC — 烧录前先用 idf.py monitor 查看 mimiclaw 启动日志里的 MAC 地址，填在这里 */
 static const uint8_t MIMICLAW_MAC[6] = {0xB4, 0x3A, 0x45, 0xA6, 0xB9, 0xD8};
@@ -23,8 +28,11 @@ static const char *TAG = "bridge";
 #define UART1_PORT  UART_NUM_1
 #define UART1_TX    17
 #define UART1_RX    18
+#define UART1_BAUD  9600
 
-#define BAUD        115200
+/* UART2 — K230 side */
+#define UART2_BAUD  115200
+
 #define BUF_SIZE    256
 
 /* I2C / PCA9685 */
@@ -36,10 +44,10 @@ static const char *TAG = "bridge";
 #define PCA_STACK   (4 * 1024)
 #define PCA_PRIO    4
 
-static void uart_setup(uart_port_t port, int tx, int rx)
+static void uart_setup(uart_port_t port, int tx, int rx, int baud)
 {
     uart_config_t cfg = {
-        .baud_rate  = BAUD,
+        .baud_rate  = baud,
         .data_bits  = UART_DATA_8_BITS,
         .parity     = UART_PARITY_DISABLE,
         .stop_bits  = UART_STOP_BITS_1,
@@ -50,8 +58,12 @@ static void uart_setup(uart_port_t port, int tx, int rx)
     ESP_ERROR_CHECK(uart_set_pin(port, tx, rx, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE));
     ESP_ERROR_CHECK(uart_driver_install(port, BUF_SIZE * 2, BUF_SIZE * 2, 0, NULL, 0));
     uart_flush(port);
-    ESP_LOGI(TAG, "UART%d ready TX=%d RX=%d", port, tx, rx);
+    ESP_LOGI(TAG, "UART%d ready TX=%d RX=%d baud=%d", port, tx, rx, baud);
 }
+
+/* ATD command for phone call */
+#define ATD_CMD "2#ATD15870932810;\r"
+#define ATD_CMD_LEN 19
 
 /* Task: receive from K230 via UART2, forward to slave via UART1 */
 static void uart2_rx_task(void *arg)
@@ -67,6 +79,9 @@ static void uart2_rx_task(void *arg)
 
         for (int i = 0; i < len; i++) {
             if (buf[i] == '1') {
+                /* Send ATD command first, then send 1#1 */
+                uart_write_bytes(UART1_PORT, ATD_CMD, ATD_CMD_LEN);
+                ESP_LOGI(TAG, "[UART1] sent ATD cmd to slave");
                 uart_write_bytes(UART1_PORT, "1#1", 3);
                 ESP_LOGI(TAG, "[UART1] sent '1#1' to slave");
                 uart_write_bytes(UART2_PORT, "YES\r\n", 5);
@@ -95,12 +110,25 @@ static void uart1_rx_task(void *arg)
         if (buf[0] == '\0') continue;
         ESP_LOGI(TAG, "[UART1] rx from slave: [%s]", buf);
 
-        /* Parse 1#F:X command and control elevator */
-        if (len >= 5 && buf[0] == '1' && buf[1] == '#' && buf[2] == 'F' && buf[3] == ':') {
-            int floor = buf[4] - '0';  // Convert char to int
-            if (floor >= 1 && floor <= ELEVATOR_FLOORS) {
-                ESP_LOGI(TAG, "[UART1] elevator command: floor %d", floor);
-                elevator_cmd_send((elevator_cmd_t)floor);
+        /* Parse 1#3, 1#4, or 1#5 command */
+        if (len >= 3 && buf[0] == '1' && buf[1] == '#') {
+            if (buf[2] == '3') {
+                gpio_set_level(FAN_GPIO_PIN, 1);
+                ESP_LOGI(TAG, "[UART1] fan ON (GPIO %d)", FAN_GPIO_PIN);
+            } else if (buf[2] == '4') {
+                gpio_set_level(FAN_GPIO_PIN, 0);
+                ESP_LOGI(TAG, "[UART1] fan OFF (GPIO %d)", FAN_GPIO_PIN);
+            } else if (buf[2] == '5') {
+                /* Reply ATD command */
+                uart_write_bytes(UART1_PORT, ATD_CMD, ATD_CMD_LEN);
+                ESP_LOGI(TAG, "[UART1] replied ATD cmd");
+            } else if (len >= 5 && buf[2] == 'F' && buf[3] == ':') {
+                /* Parse 1#F:X command and control elevator */
+                int floor = buf[4] - '0';  // Convert char to int
+                if (floor >= 1 && floor <= ELEVATOR_FLOORS) {
+                    ESP_LOGI(TAG, "[UART1] elevator command: floor %d", floor);
+                    elevator_cmd_send((elevator_cmd_t)floor);
+                }
             }
         }
     }
@@ -132,8 +160,20 @@ void app_main(void)
 {
     ESP_ERROR_CHECK(nvs_flash_init());
 
-    uart_setup(UART1_PORT, UART1_TX, UART1_RX);
-    uart_setup(UART2_PORT, UART2_TX, UART2_RX);
+    /* Initialize fan control GPIO */
+    gpio_config_t fan_io = {
+        .pin_bit_mask = (1ULL << FAN_GPIO_PIN),
+        .mode         = GPIO_MODE_OUTPUT,
+        .pull_up_en   = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type    = GPIO_INTR_DISABLE,
+    };
+    ESP_ERROR_CHECK(gpio_config(&fan_io));
+    gpio_set_level(FAN_GPIO_PIN, 0);  // Default LOW on boot
+    ESP_LOGI(TAG, "Fan GPIO %d init OK, default LOW", FAN_GPIO_PIN);
+
+    uart_setup(UART1_PORT, UART1_TX, UART1_RX, UART1_BAUD);
+    uart_setup(UART2_PORT, UART2_TX, UART2_RX, UART2_BAUD);
     uart_write_bytes(UART2_PORT, "READY\r\n", 7);
 
     ESP_ERROR_CHECK(elevator_ctrl_init());

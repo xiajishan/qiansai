@@ -157,7 +157,39 @@ void UartMonitor::RegisterMcpTools() {
                        return false;
                    });
     
-    ESP_LOGI(TAG, "电梯 MCP 工具注册完成");
+    // 风扇控制工具
+    server.AddTool("风扇.打开", "打开风扇",
+                   PropertyList(), [this](const PropertyList&) {
+                       ESP_LOGI(TAG, "收到指令：打开风扇");
+                       if (SendFanCommand("3")) {
+                           ESP_LOGI(TAG, "风扇已打开");
+                           return true;
+                       }
+                       return false;
+                   });
+    
+    server.AddTool("风扇.关闭", "关闭风扇",
+                   PropertyList(), [this](const PropertyList&) {
+                       ESP_LOGI(TAG, "收到指令：关闭风扇");
+                       if (SendFanCommand("4")) {
+                           ESP_LOGI(TAG, "风扇已关闭");
+                           return true;
+                       }
+                       return false;
+                   });
+    
+    // 紧急求救工具
+    server.AddTool("电梯.紧急求救", "电梯紧急求救，当用户遇到危险情况时使用，如被困电梯、电梯故障、有人推电动车进入电梯、喊救命等情况",
+                   PropertyList(), [this](const PropertyList&) {
+                       ESP_LOGW(TAG, "收到紧急求救指令！");
+                       if (SendEmergencySignal()) {
+                           ESP_LOGW(TAG, "紧急求救信号已发送");
+                           return true;
+                       }
+                       return false;
+                   });
+    
+    ESP_LOGI(TAG, "电梯、风扇和紧急求救 MCP 工具注册完成");
 }
 
 bool UartMonitor::SendElevatorToFloor(int floor) {
@@ -184,6 +216,39 @@ bool UartMonitor::SendElevatorToFloor(int floor) {
     
     current_floor_ = floor;
     ESP_LOGI(TAG, "已发送楼层指令: %s", cmd);
+    return true;
+}
+
+bool UartMonitor::SendFanCommand(const char* cmd) {
+    if (!initialized_) {
+        ESP_LOGE(TAG, "UART 未初始化，无法发送指令");
+        return false;
+    }
+    
+    int len = uart_write_bytes(uart_num_, cmd, strlen(cmd));
+    if (len < 0) {
+        ESP_LOGE(TAG, "UART 发送失败");
+        return false;
+    }
+    
+    ESP_LOGI(TAG, "已发送风扇指令: %s", cmd);
+    return true;
+}
+
+bool UartMonitor::SendEmergencySignal() {
+    if (!initialized_) {
+        ESP_LOGE(TAG, "UART 未初始化，无法发送指令");
+        return false;
+    }
+    
+    const char* cmd = "5";
+    int len = uart_write_bytes(uart_num_, cmd, strlen(cmd));
+    if (len < 0) {
+        ESP_LOGE(TAG, "UART 发送失败");
+        return false;
+    }
+    
+    ESP_LOGW(TAG, "已发送紧急求救信号: %s", cmd);
     return true;
 }
 

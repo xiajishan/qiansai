@@ -10,7 +10,7 @@ extern "C" {
 #define ELEVATOR_PIN_B  1
 
 #define ELEVATOR_FLOORS     4
-#define ELEVATOR_MS_PER_FLOOR 5000  // 每层运行时间(ms)
+#define ELEVATOR_MS_PER_FLOOR 1800  // 每层运行时间(ms)
 
 typedef enum {
     ELEVATOR_CMD_FLOOR_1 = 1,

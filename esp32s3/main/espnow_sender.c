@@ -12,6 +12,10 @@
 #include "esp_now.h"
 #include "esp_event.h"
 #include "nvs_flash.h"
+#include "driver/gpio.h"
+
+/* External fan GPIO pin (defined in main.c) */
+extern gpio_num_t g_fan_gpio_pin;
 
 #define TAG "espnow_sender"
 #define WIFI_SSID "jishan"
@@ -57,6 +61,18 @@ static void recv_cb(const esp_now_recv_info_t *info, const uint8_t *data, int le
     int copy_len = len < (int)(sizeof(buf) - 1) ? len : (int)(sizeof(buf) - 1);
     memcpy(buf, data, copy_len);
     ESP_LOGI(TAG, "ESP-NOW recv %d bytes from " MACSTR ": '%s'", len, MAC2STR(info->src_addr), buf);
+
+    /* Check for fan control commands first */
+    if (len == 5 && memcmp(data, "FunON", 5) == 0) {
+        gpio_set_level(g_fan_gpio_pin, 1);
+        ESP_LOGI(TAG, "[ESPNOW] fan ON (GPIO %d)", g_fan_gpio_pin);
+        return;
+    }
+    if (len == 6 && memcmp(data, "FunOff", 6) == 0) {
+        gpio_set_level(g_fan_gpio_pin, 0);
+        ESP_LOGI(TAG, "[ESPNOW] fan OFF (GPIO %d)", g_fan_gpio_pin);
+        return;
+    }
 
     // 格式: "F:<floor_num>", 例如 "F:3"
     if (len < 3) return;
