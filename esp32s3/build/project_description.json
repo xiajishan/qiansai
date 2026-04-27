@@ -1,7 +1,7 @@
 {
     "version":            "1.1",
     "project_name":       "01_led",
-    "project_version":    "31ce4cd-dirty",
+    "project_version":    "8b12adc-dirty",
     "project_path":       "D:/ESP32/ESP32S3-main/esp32s3",
     "idf_path":           "D:/Espressif/frameworks/esp-idf-v5.3.1",
     "build_dir":          "D:/ESP32/ESP32S3-main/esp32s3/build",
@@ -1205,12 +1205,12 @@
             "dir": "D:/ESP32/ESP32S3-main/esp32s3/main",
             "type": "LIBRARY",
             "lib": "__idf_main",
-            "reqs": [ "esp_driver_uart", "esp_driver_i2c", "esp_driver_gpio", "nvs_flash", "esp_wifi", "esp_netif", "espp__esp-now", "esp_event" ],
+            "reqs": [ "esp_driver_uart", "esp_driver_i2c", "esp_driver_gpio", "esp_adc", "nvs_flash", "esp_wifi", "esp_netif", "espp__esp-now", "esp_event", "mqtt", "json" ],
             "priv_reqs": [ "espp__esp-now" ],
             "managed_reqs": [],
             "managed_priv_reqs": [ "espp__esp-now" ],
             "file": "D:/ESP32/ESP32S3-main/esp32s3/build/esp-idf/main/libmain.a",
-            "sources": [ "D:/ESP32/ESP32S3-main/esp32s3/main/elevator_ctrl.c", "D:/ESP32/ESP32S3-main/esp32s3/main/espnow_sender.c", "D:/ESP32/ESP32S3-main/esp32s3/main/pca9685.c", "D:/ESP32/ESP32S3-main/esp32s3/main/i2c_bus.c", "D:/ESP32/ESP32S3-main/esp32s3/main/main.c" ],
+            "sources": [ "D:/ESP32/ESP32S3-main/esp32s3/main/mq2.c", "D:/ESP32/ESP32S3-main/esp32s3/main/dht11.c", "D:/ESP32/ESP32S3-main/esp32s3/main/onenet_mqtt.c", "D:/ESP32/ESP32S3-main/esp32s3/main/elevator_ctrl.c", "D:/ESP32/ESP32S3-main/esp32s3/main/espnow_sender.c", "D:/ESP32/ESP32S3-main/esp32s3/main/pca9685.c", "D:/ESP32/ESP32S3-main/esp32s3/main/i2c_bus.c", "D:/ESP32/ESP32S3-main/esp32s3/main/main.c" ],
             "include_dirs": [ "." ]
         },
         "mbedtls": {
@@ -2832,7 +2832,7 @@
             "prefix": "idf",
             "dir": "D:/ESP32/ESP32S3-main/esp32s3/main",
             "lib": "__idf_main",
-            "reqs": [ "esp_driver_uart", "esp_driver_i2c", "esp_driver_gpio", "nvs_flash", "esp_wifi", "esp_netif", "espp__esp-now", "esp_event" ],
+            "reqs": [ "esp_driver_uart", "esp_driver_i2c", "esp_driver_gpio", "esp_adc", "nvs_flash", "esp_wifi", "esp_netif", "espp__esp-now", "esp_event", "mqtt", "json" ],
             "priv_reqs": [ "espp__esp-now" ],
             "managed_reqs": [],
             "managed_priv_reqs": [ "espp__esp-now" ],

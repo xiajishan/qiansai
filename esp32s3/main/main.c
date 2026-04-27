@@ -8,6 +8,9 @@
 #include "nvs_flash.h"
 #include "espnow_sender.h"
 #include "elevator_ctrl.h"
+#include "onenet_mqtt.h"
+#include "dht11.h"
+#include "mq2.h"
 #include <string.h>
 
 /* GPIO for fan control */
@@ -156,6 +159,85 @@ static void pca9685_demo_task(void *arg)
     }
 }
 
+/* Task: read DHT11 sensor and update temperature to OneNet */
+static void dht11_read_task(void *arg)
+{
+    dht11_data_t dht_data;
+    int read_fail_count = 0;
+
+    // 等待系统初始化完成
+    vTaskDelay(pdMS_TO_TICKS(2000));
+
+    ESP_LOGI(TAG, "DHT11 read task started");
+
+    while (1) {
+        esp_err_t ret = dht11_read(&dht_data);
+
+        if (ret == ESP_OK && dht_data.valid) {
+            float temperature = dht11_get_temperature(&dht_data);
+            float humidity = dht11_get_humidity(&dht_data);
+
+            ESP_LOGI(TAG, "[DHT11] Temperature: %.1f C, Humidity: %.1f %%", temperature, humidity);
+
+            // 更新温湿度到 OneNet MQTT
+            onenet_mqtt_update_temperature(temperature);
+            onenet_mqtt_update_humidity(humidity);
+
+            read_fail_count = 0;
+        } else {
+            read_fail_count++;
+            ESP_LOGW(TAG, "[DHT11] Read failed (%d times), error: %s", read_fail_count, esp_err_to_name(ret));
+
+            // 连续失败超过5次，重置失败计数并继续
+            if (read_fail_count > 5) {
+                ESP_LOGE(TAG, "[DHT11] Too many failures, resetting...");
+                read_fail_count = 0;
+            }
+        }
+
+        // DHT11 最小读取间隔为 2 秒
+        vTaskDelay(pdMS_TO_TICKS(2000));
+    }
+}
+
+/* Task: read MQ-2 sensor and update smoke PPM to OneNet */
+static void mq2_read_task(void *arg)
+{
+    mq2_data_t mq2_data;
+    int read_fail_count = 0;
+
+    // 等待系统初始化完成
+    vTaskDelay(pdMS_TO_TICKS(3000));
+
+    ESP_LOGI(TAG, "MQ-2 read task started");
+
+    while (1) {
+        esp_err_t ret = mq2_read(&mq2_data);
+
+        if (ret == ESP_OK && mq2_data.valid) {
+            ESP_LOGI(TAG, "[MQ-2] Raw: %d, Voltage: %.2fV, RS: %.2fKΩ, PPM: %.2f",
+                     mq2_data.raw_value, mq2_data.voltage, mq2_data.rs, mq2_data.ppm);
+
+            // 更新烟雾 PPM 到 OneNet MQTT
+            onenet_mqtt_update_smoke(mq2_data.ppm);
+
+            read_fail_count = 0;
+        } else {
+            read_fail_count++;
+            ESP_LOGW(TAG, "[MQ-2] Read failed (%d times), error: %s", read_fail_count, esp_err_to_name(ret));
+
+            // 连续失败超过5次，重置失败计数并继续
+            if (read_fail_count > 5) {
+                ESP_LOGE(TAG, "[MQ-2] Too many failures, resetting...");
+                read_fail_count = 0;
+            }
+        }
+
+        // MQ-2 读取间隔 2 秒
+        vTaskDelay(pdMS_TO_TICKS(2000));
+    }
+}
+
 void app_main(void)
 {
     ESP_ERROR_CHECK(nvs_flash_init());
@@ -204,5 +286,21 @@ void app_main(void)
 
     xTaskCreate(uart2_rx_task, "uart2_rx", 4096, NULL, 5, NULL);
     xTaskCreate(uart1_rx_task, "uart1_rx", 4096, NULL, 5, NULL);
+
+    /* Initialize DHT11 sensor */
+    ESP_ERROR_CHECK(dht11_init(DHT11_GPIO_PIN));
+
+    /* Create DHT11 read task */
+    xTaskCreate(dht11_read_task, "dht11_read", 4096, NULL, 4, NULL);
+
+    /* Initialize MQ-2 sensor */
+    ESP_ERROR_CHECK(mq2_init());
+
+    /* Create MQ-2 read task */
+    xTaskCreate(mq2_read_task, "mq2_read", 4096, NULL, 4, NULL);
+
+    /* Initialize OneNet MQTT connection */
+    ESP_ERROR_CHECK(onenet_mqtt_init());
+
     ESP_LOGI(TAG, "System ready.");
 }
