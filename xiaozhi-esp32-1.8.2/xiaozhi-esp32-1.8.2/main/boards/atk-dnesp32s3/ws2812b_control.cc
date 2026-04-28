@@ -20,8 +20,8 @@ StripColor Ws2812bControl::RGBToColor(int red, int green, int blue) {
     return {static_cast<uint8_t>(red), static_cast<uint8_t>(green), static_cast<uint8_t>(blue)};
 }
 
-Ws2812bControl::Ws2812bControl(gpio_num_t gpio, uint8_t led_count) 
-    : brightness_level_(4) {
+Ws2812bControl::Ws2812bControl(gpio_num_t gpio, uint8_t led_count)
+    : brightness_level_(4), alert_active_(false) {
     
     led_strip_ = new CircularStrip(gpio, led_count);
     led_strip_->SetBrightness(LevelToBrightness(brightness_level_), 4);
@@ -144,4 +144,19 @@ Ws2812bControl::~Ws2812bControl() {
     if (led_strip_ != nullptr) {
         delete led_strip_;
     }
+}
+
+void Ws2812bControl::StartAlertBlink() {
+    if (alert_active_) return;
+    alert_active_ = true;
+    ESP_LOGI(TAG, "警报红色闪烁开始");
+    led_strip_->Blink({255, 0, 0}, 300);
+}
+
+void Ws2812bControl::StopAlertBlink() {
+    if (!alert_active_) return;
+    alert_active_ = false;
+    ESP_LOGI(TAG, "警报红色闪烁停止");
+    led_strip_->SetAllColor({0, 0, 0});
+    led_strip_->OnStateChanged();
 }

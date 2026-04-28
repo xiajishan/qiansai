@@ -12,8 +12,8 @@
 #define BUF_SIZE 128
 
 UartMonitor::UartMonitor(uart_port_t uart_num)
-    : uart_num_(uart_num), task_handle_(nullptr), alert_active_(false), 
-      buzzer_callback_(nullptr), current_floor_(1), initialized_(false) {
+    : uart_num_(uart_num), task_handle_(nullptr), alert_active_(false),
+      buzzer_callback_(nullptr), led_callback_(nullptr), current_floor_(1), initialized_(false) {
 }
 
 UartMonitor::~UartMonitor() {
@@ -316,6 +316,11 @@ void UartMonitor::TriggerAlert() {
         buzzer_callback_(true);
     }
 
+    if (led_callback_) {
+        ESP_LOGI(TAG, "WS2812B 红色闪烁");
+        led_callback_(true);
+    }
+
     // 使用 Schedule 在主线程中执行 UI 更新和音效播放
     Application::GetInstance().Schedule([this]() {
         ESP_LOGW(TAG, "在主线程中显示警报信息并播放音效");
@@ -354,6 +359,11 @@ void UartMonitor::DismissAlert() {
     if (buzzer_callback_) {
         ESP_LOGI(TAG, "蜂鸣器停");
         buzzer_callback_(false);
+    }
+
+    if (led_callback_) {
+        ESP_LOGI(TAG, "WS2812B 停止闪烁");
+        led_callback_(false);
     }
 
     // 使用 Schedule 在主线程中执行 UI 更新

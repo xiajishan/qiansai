@@ -59,6 +59,7 @@ private:
     LcdDisplay* display_;
     XL9555* xl9555_;
     Esp32Camera* camera_;
+    Ws2812bControl* ws2812b_;
 
     void InitializeI2c() {
         // Initialize I2C peripheral
@@ -207,7 +208,7 @@ private:
     void InitializeTools() {
         //static LampController lamp(LAMP_GPIO);
         static Green_Lamp lamp_G(GPIO_NUM_17);
-        static Ws2812bControl ws2812b(WS2812B_GPIO, WS2812B_LED_COUNT);
+        ws2812b_ = new Ws2812bControl(WS2812B_GPIO, WS2812B_LED_COUNT);
     }
 
     void InitializeUartMonitor() {
@@ -215,11 +216,18 @@ private:
         uart_monitor.SetBuzzerCallback([this](bool on) {
             xl9555_->SetOutputState(3, on ? 0 : 1);
         });
+        uart_monitor.SetLedCallback([this](bool on) {
+            if (on) {
+                ws2812b_->StartAlertBlink();
+            } else {
+                ws2812b_->StopAlertBlink();
+            }
+        });
         uart_monitor.Start();
     }
 
 public:
-    atk_dnesp32s3() : boot_button_(BOOT_BUTTON_GPIO) {
+    atk_dnesp32s3() : boot_button_(BOOT_BUTTON_GPIO), ws2812b_(nullptr) {
         InitializeI2c();
         InitializeSpi();
         InitializeSt7789Display();

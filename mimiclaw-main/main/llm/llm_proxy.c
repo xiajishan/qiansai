@@ -627,6 +627,17 @@ esp_err_t llm_chat_tools(const char *system_prompt,
         cJSON_AddNumberToObject(body, "max_tokens", MIMI_LLM_MAX_TOKENS);
     }
 
+    /* Disable thinking mode for DeepSeek V4 to avoid reasoning_content compatibility issues
+     * thinking must be an object with type: "disabled" or "enabled"
+     */
+    if (provider_is_deepseek()) {
+        cJSON *thinking = cJSON_CreateObject();
+        if (thinking) {
+            cJSON_AddStringToObject(thinking, "type", "disabled");
+            cJSON_AddItemToObject(body, "thinking", thinking);
+        }
+    }
+
     if (provider_uses_openai_format()) {
         cJSON *openai_msgs = convert_messages_openai(system_prompt, messages);
         cJSON_AddItemToObject(body, "messages", openai_msgs);

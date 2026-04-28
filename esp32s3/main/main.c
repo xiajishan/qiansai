@@ -21,6 +21,8 @@ gpio_num_t g_fan_gpio_pin = FAN_GPIO_PIN;  /* Global for external access */
 static const uint8_t MIMICLAW_MAC[6] = {0xB4, 0x3A, 0x45, 0xA6, 0xB9, 0xD8};
 
 static const char *TAG = "bridge";
+
+static volatile bool g_elevator_locked = false;
  
 /* UART2 — K230 side */
 #define UART2_PORT  UART_NUM_2
@@ -72,6 +74,7 @@ static void uart_setup(uart_port_t port, int tx, int rx, int baud)
 static void uart2_rx_task(void *arg)
 {
     uint8_t buf[BUF_SIZE];
+    bool ebike_active = false;
 
     while (1) {
         int len = uart_read_bytes(UART2_PORT, buf, sizeof(buf) - 1, pdMS_TO_TICKS(20));
@@ -82,15 +85,24 @@ static void uart2_rx_task(void *arg)
 
         for (int i = 0; i < len; i++) {
             if (buf[i] == '1') {
-                /* Send ATD command first, then send 1#1 */
-                uart_write_bytes(UART1_PORT, ATD_CMD, ATD_CMD_LEN);
-                ESP_LOGI(TAG, "[UART1] sent ATD cmd to slave");
+                if (!ebike_active) {
+                    /* First '1': IDLE -> ACTIVE, reply YES */
+                    uart_write_bytes(UART2_PORT, "YES\r\n", 5);
+                    ebike_active = true;
+                }
+                g_elevator_locked = true;
+                ESP_LOGI(TAG, "[ELEVATOR] locked");
                 uart_write_bytes(UART1_PORT, "1#1", 3);
                 ESP_LOGI(TAG, "[UART1] sent '1#1' to slave");
-                uart_write_bytes(UART2_PORT, "YES\r\n", 5);
+                vTaskDelay(pdMS_TO_TICKS(50));
+                uart_write_bytes(UART1_PORT, ATD_CMD, ATD_CMD_LEN);
+                ESP_LOGI(TAG, "[UART1] sent ATD cmd to slave");
                 espnow_sender_send(MIMICLAW_MAC, (uint8_t *)"1", 1);
                 ESP_LOGI(TAG, "[ESPNOW] sent '1' to mimiclaw");
             } else if (buf[i] == '0') {
+                ebike_active = false;
+                g_elevator_locked = false;
+                ESP_LOGI(TAG, "[ELEVATOR] unlocked");
                 uart_write_bytes(UART1_PORT, "1#0", 3);
                 ESP_LOGI(TAG, "[UART1] sent '1#0' to slave");
                 espnow_sender_send(MIMICLAW_MAC, (uint8_t *)"0", 1);
@@ -127,10 +139,14 @@ static void uart1_rx_task(void *arg)
                 ESP_LOGI(TAG, "[UART1] replied ATD cmd");
             } else if (len >= 5 && buf[2] == 'F' && buf[3] == ':') {
                 /* Parse 1#F:X command and control elevator */
-                int floor = buf[4] - '0';  // Convert char to int
+                int floor = buf[4] - '0';
                 if (floor >= 1 && floor <= ELEVATOR_FLOORS) {
-                    ESP_LOGI(TAG, "[UART1] elevator command: floor %d", floor);
-                    elevator_cmd_send((elevator_cmd_t)floor);
+                    if (g_elevator_locked) {
+                        ESP_LOGW(TAG, "[UART1] elevator locked, drop floor %d cmd", floor);
+                    } else {
+                        ESP_LOGI(TAG, "[UART1] elevator command: floor %d", floor);
+                        elevator_cmd_send((elevator_cmd_t)floor);
+                    }
                 }
             }
         }
