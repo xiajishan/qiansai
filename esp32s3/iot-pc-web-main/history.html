@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>IoT Platform - 历史查询</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="stylesheet" href="css/theme.css">
+    <script src="js/config.js"></script>
+    <script>requireLogin();</script>
+    <script src="js/onenet.js"></script>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0d1628">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="apple-touch-icon" href="icons/icon.svg">
+</head>
+<body class="flex h-screen overflow-hidden">
+
+    <!-- PC Sidebar -->
+    <aside class="sf-sidebar">
+        <div class="sf-logo">
+            <div class="sf-logo-icon"><i class="fas fa-network-wired"></i></div>
+            <span class="sf-logo-text">IoT <span>Platform</span></span>
+        </div>
+        <nav class="sf-nav">
+            <a href="index.html" class="sf-nav-item"><i class="fas fa-home"></i> 首页</a>
+            <a href="monitoring.html" class="sf-nav-item"><i class="fas fa-chart-bar"></i> 监测</a>
+            <a href="control.html" class="sf-nav-item"><i class="fas fa-sliders-h"></i> 控制</a>
+            <a href="history.html" class="sf-nav-item active"><i class="fas fa-chart-line"></i> 历史</a>
+            <a href="alerts.html" class="sf-nav-item"><i class="fas fa-bell"></i> 报警</a>
+            <a href="settings.html" class="sf-nav-item"><i class="fas fa-cog"></i> 设置</a>
+        </nav>
+        <div class="sf-sidebar-footer">© 2026 IoT Platform</div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="flex-1 flex flex-col h-screen overflow-y-auto w-full sf-grid-bg">
+
+        <!-- Header -->
+        <header class="sf-header">
+            <div class="flex items-center gap-3">
+                <a href="javascript:history.back()" class="sf-btn sf-btn-ghost" style="padding:7px 10px;">
+                    <i class="fas fa-chevron-left text-xs"></i>
+                </a>
+                <span class="sf-header-title">历史数据查询</span>
+                <span id="deviceStatus" class="hidden items-center gap-1.5 text-xs font-bold"></span>
+            </div>
+            <button onclick="exportHistoryData()" class="sf-btn sf-btn-primary">
+                <i class="fas fa-file-export text-xs"></i> 导出
+            </button>
+        </header>
+
+        <main class="p-6 space-y-5 sf-main-content">
+            <!-- Filter Tabs -->
+            <div id="filterTabsContainer" class="sf-tabs overflow-x-auto"></div>
+
+            <!-- Chart -->
+            <div class="sf-card p-6">
+                <div class="flex justify-between items-center mb-5">
+                    <span id="chartTitle" class="font-bold text-sm" style="color:var(--text-primary);">变化曲线</span>
+                </div>
+                <div id="historyChartWrap" class="relative transition-opacity duration-300" style="height:280px;">
+                    <canvas id="historyChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Data Table -->
+            <div class="sf-card overflow-hidden">
+                <div class="px-6 py-3.5 flex gap-8" style="border-bottom:1px solid var(--border-color);background:rgba(59,130,246,0.03);">
+                    <span class="text-xs font-bold uppercase tracking-widest" style="color:var(--text-muted);">采样时间</span>
+                    <span class="text-xs font-bold uppercase tracking-widest" style="color:var(--text-muted);">数值</span>
+                    <span class="text-xs font-bold uppercase tracking-widest ml-auto" style="color:var(--text-muted);">状态</span>
+                </div>
+                <div id="dataTableBody" class="max-h-[40vh] overflow-y-auto"></div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Mobile Bottom Nav -->
+    <nav class="sf-bottom-nav">
+        <div class="sf-bottom-nav-inner">
+            <a href="index.html" class="sf-bottom-nav-item"><i class="fas fa-home"></i><span>首页</span></a>
+            <a href="monitoring.html" class="sf-bottom-nav-item"><i class="fas fa-chart-bar"></i><span>监测</span></a>
+            <a href="control.html" class="sf-bottom-nav-item"><i class="fas fa-sliders-h"></i><span>控制</span></a>
+            <a href="history.html" class="sf-bottom-nav-item active"><i class="fas fa-chart-line"></i><span>历史</span></a>
+            <a href="alerts.html" class="sf-bottom-nav-item"><i class="fas fa-bell"></i><span>报警</span></a>
+        </div>
+    </nav>
+
+    <!-- Toast -->
+    <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 px-8 py-3 rounded-full text-sm font-bold shadow-lg z-[110] transition-all duration-300 opacity-0 -translate-y-5 pointer-events-none"
+         style="background:rgba(13,22,40,0.95);border:1px solid rgba(56,139,253,0.3);color:#e2eaf8;box-shadow:0 0 20px rgba(59,130,246,0.2);"></div>
+
+    <script>
+        const currentModel = getDataModel();
+        const sensors = currentModel.sensors;
+
+        const CHART_COLORS = {
+            'orange':'#f97316','blue':'#3b82f6','slate':'#64748b','cyan':'#06b6d4',
+            'teal':'#14b8a6','yellow':'#eab308','red':'#ef4444','green':'#22c55e',
+            'purple':'#a855f7','pink':'#ec4899'
+        };
+        const CHART_BG_COLORS = {
+            'orange':'rgba(249,115,22,0.2)','blue':'rgba(59,130,246,0.2)',
+            'slate':'rgba(100,116,139,0.2)','cyan':'rgba(6,182,212,0.2)',
+            'teal':'rgba(20,184,166,0.2)','yellow':'rgba(234,179,8,0.2)',
+            'red':'rgba(239,68,68,0.2)','green':'rgba(34,197,94,0.2)',
+            'purple':'rgba(168,85,247,0.2)','pink':'rgba(236,72,153,0.2)'
+        };
+
+        const historyChartWrap = document.getElementById('historyChartWrap');
+        const chartTitle = document.getElementById('chartTitle');
+        const ctx = document.getElementById('historyChart').getContext('2d');
+
+        function createGradient(color) {
+            const g = ctx.createLinearGradient(0, 0, 0, 240);
+            g.addColorStop(0, color);
+            g.addColorStop(1, 'rgba(0,0,0,0)');
+            return g;
+        }
+
+        let historyChart, metricConfig = {}, labels = [], fullTimes = [];
+        let toastTimeout;
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.remove('opacity-0', '-translate-y-5');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => toast.classList.add('opacity-0', '-translate-y-5'), 2500);
+        }
+
+        function exportHistoryData() {
+            let historyData = JSON.parse(localStorage.getItem('iot_history_data') || '[]');
+            const now = new Date();
+            const cutoff = now.getTime() - 24 * 60 * 60 * 1000;
+            const displayData = historyData.filter(item => {
+                let t = item.timestamp;
+                if (!t && item.fullTime) t = new Date(item.fullTime.replace(/-/g, '/')).getTime();
+                return t >= cutoff;
+            });
+            if (displayData.length === 0) { showToast('暂无历史数据可导出'); return; }
+            try {
+                let csv = '﻿';
+                const headers = ['记录时间', '完整时间'];
+                sensors.forEach(s => headers.push(`"${s.name}(${s.unit})".replace(/"/g, '""')`));
+                csv += headers.join(',') + '\n';
+                displayData.forEach(item => {
+                    const row = [item.time || '', item.fullTime || ''];
+                    sensors.forEach(s => {
+                        let cell = item.data[s.id] !== undefined ? String(item.data[s.id]) : '';
+                        if (cell.includes(',') || cell.includes('"')) cell = '"' + cell.replace(/"/g, '""') + '"';
+                        row.push(cell);
+                    });
+                    csv += row.join(',') + '\n';
+                });
+                const dateStr = `${now.getFullYear()}${(now.getMonth()+1).toString().padStart(2,'0')}${now.getDate().toString().padStart(2,'0')}`;
+                const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url; a.download = `监控历史数据_${dateStr}.csv`;
+                a.style.visibility = 'hidden';
+                document.body.appendChild(a); a.click(); document.body.removeChild(a);
+                showToast('导出成功');
+            } catch(e) { showToast('导出失败'); }
+        }
+
+        const urlParams = new URLSearchParams(window.location.search);
+        let currentMetric = urlParams.get('metric') || (sensors.length > 0 ? sensors[0].id : null);
+
+        function initTabs() {
+            const container = document.getElementById('filterTabsContainer');
+            sensors.forEach(s => {
+                container.innerHTML += `<button type="button" data-metric="${s.id}" class="sf-tab ${s.id === currentMetric ? 'active' : ''}">
+                    <i class="fas ${s.icon} mr-1"></i>${s.name}</button>`;
+            });
+            document.querySelectorAll('.sf-tab').forEach(tab => {
+                tab.addEventListener('click', function() { setMetric(this.dataset.metric); });
+            });
+        }
+
+        function loadData() {
+            let historyData = JSON.parse(localStorage.getItem('iot_history_data') || '[]');
+            const now = new Date();
+            const cutoff = now.getTime() - 24 * 60 * 60 * 1000;
+            const displayData = historyData.filter(item => {
+                let t = item.timestamp;
+                if (!t && item.fullTime) t = new Date(item.fullTime.replace(/-/g, '/')).getTime();
+                return t >= cutoff;
+            });
+            labels = displayData.map(i => i.time);
+            fullTimes = displayData.map(i => i.fullTime);
+            if (labels.length === 0) {
+                const t = `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`;
+                labels.push(t);
+                fullTimes.push(`${now.getFullYear()}-${(now.getMonth()+1).toString().padStart(2,'0')}-${now.getDate().toString().padStart(2,'0')} ${t}:00`);
+            }
+            sensors.forEach(s => {
+                let dataArr = displayData.map(item => item.data[s.id] !== undefined ? item.data[s.id] : null);
+                if (dataArr.length === 0) dataArr.push(null);
+                const range = s.max - s.min, buffer = range * 0.2;
+                metricConfig[s.id] = {
+                    label: s.name, title: `${s.name}变化曲线 (${s.unit})`,
+                    data: dataArr, unit: s.unit,
+                    borderColor: CHART_COLORS[s.color] || CHART_COLORS['slate'],
+                    gradientTop: CHART_BG_COLORS[s.color] || CHART_BG_COLORS['slate'],
+                    min: Math.max(0, s.min - buffer), max: s.max + buffer,
+                    stepSize: Math.ceil(range / 5) || 1, thMin: s.min, thMax: s.max
+                };
+            });
+            if (!metricConfig[currentMetric]) currentMetric = sensors.length > 0 ? sensors[0].id : null;
+        }
+
+        function initChart() {
+            if (!currentMetric) return;
+            loadData();
+            initTabs();
+            const cfg = metricConfig[currentMetric];
+            historyChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels,
+                    datasets: [{
+                        label: cfg.label, data: cfg.data,
+                        borderColor: cfg.borderColor,
+                        backgroundColor: createGradient(cfg.gradientTop),
+                        fill: true, tension: 0.4,
+                        pointRadius: labels.length > 50 ? 0 : 3,
+                        pointBackgroundColor: '#0d1628',
+                        pointBorderColor: cfg.borderColor,
+                        pointBorderWidth: 2, pointHoverRadius: 6, borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    animation: { duration: 450, easing: 'easeInOutQuart' },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: 'rgba(13,22,40,0.95)',
+                            borderColor: 'rgba(56,139,253,0.3)', borderWidth: 1,
+                            titleColor: '#7a9cc4', bodyColor: '#e2eaf8',
+                            titleFont: { size: 11 }, bodyFont: { size: 13, weight: 'bold' },
+                            padding: 10, displayColors: false, cornerRadius: 8, mode: 'index', intersect: false
+                        }
+                    },
+                    scales: {
+                        y: {
+                            min: cfg.min, max: cfg.max,
+                            grid: { color: 'rgba(56,139,253,0.06)', drawBorder: false },
+                            ticks: { font: { size: 10, weight: '600' }, color: '#3d5a80', stepSize: cfg.stepSize, padding: 8 }
+                        },
+                        x: {
+                            grid: { display: false, drawBorder: false },
+                            ticks: { font: { size: 10, weight: '600' }, color: '#3d5a80', padding: 8, maxRotation: 45, minRotation: 45, autoSkip: true, maxTicksLimit: 12 }
+                        }
+                    },
+                    interaction: { intersect: false, mode: 'index' }
+                }
+            });
+            renderTable(currentMetric);
+            updateTabStyles(currentMetric);
+        }
+
+        function renderTable(metricKey) {
+            const body = document.getElementById('dataTableBody');
+            const sel = metricConfig[metricKey];
+            if (!sel || sel.data.filter(d => d !== null).length === 0) {
+                body.innerHTML = `<div class="px-6 py-12 text-center text-sm" style="color:var(--text-muted);">暂无历史数据</div>`;
+                return;
+            }
+            const sensorCfg = currentModel.sensors.find(s => s.id === metricKey) || {};
+            const decimals = typeof getDecimals === 'function' ? getDecimals(sensorCfg.dataType, sensorCfg.step) : 1;
+            let html = '';
+            for (let i = sel.data.length - 1; i >= 0; i--) {
+                const value = sel.data[i];
+                if (value === null) continue;
+                const isExceed = value < sel.thMin || value > sel.thMax;
+                html += `
+                <div class="flex items-center gap-8 px-6 py-3.5" style="border-bottom:1px solid rgba(56,139,253,0.06);">
+                    <span class="text-xs font-mono" style="color:var(--text-muted);min-width:140px;">${fullTimes[i] || labels[i]}</span>
+                    <span class="font-bold text-sm ${isExceed ? '' : ''}" style="color:${isExceed ? '#f87171' : '#93c5fd'};">
+                        ${Number(value).toFixed(decimals)} <span class="text-xs font-normal" style="color:var(--text-muted);">${sel.unit}</span>
+                    </span>
+                    <span class="sf-badge ${isExceed ? 'sf-badge-alert' : 'sf-badge-normal'} ml-auto">
+                        <span class="sf-status-dot ${isExceed ? 'offline' : 'online'}"></span>
+                        ${isExceed ? '异常' : '正常'}
+                    </span>
+                </div>`;
+            }
+            body.innerHTML = html;
+        }
+
+        function updateTabStyles(metricKey) {
+            if (!metricConfig[metricKey]) return;
+            chartTitle.textContent = metricConfig[metricKey].title;
+            document.querySelectorAll('.sf-tab').forEach(tab => {
+                tab.classList.toggle('active', tab.dataset.metric === metricKey);
+            });
+        }
+
+        function setMetric(metricKey) {
+            if (currentMetric === metricKey || !metricConfig[metricKey]) return;
+            currentMetric = metricKey;
+            historyChartWrap.classList.add('opacity-60');
+            const sel = metricConfig[metricKey];
+            historyChart.data.datasets[0].label = sel.label;
+            historyChart.data.datasets[0].data = sel.data;
+            historyChart.data.datasets[0].borderColor = sel.borderColor;
+            historyChart.data.datasets[0].pointBorderColor = sel.borderColor;
+            historyChart.data.datasets[0].backgroundColor = createGradient(sel.gradientTop);
+            historyChart.options.scales.y.min = sel.min;
+            historyChart.options.scales.y.max = sel.max;
+            historyChart.options.scales.y.ticks.stepSize = sel.stepSize;
+            historyChart.update();
+            setTimeout(() => historyChartWrap.classList.remove('opacity-60'), 280);
+            renderTable(metricKey);
+            updateTabStyles(metricKey);
+        }
+
+        async function syncData() {
+            try {
+                if (typeof OneNetService !== 'undefined') {
+                    const data = await OneNetService.getLatestData();
+                    if (data) {
+                        const statusEl = document.getElementById('deviceStatus');
+                        statusEl.classList.remove('hidden');
+                        statusEl.classList.add('flex');
+                        if (data._isOnline === false) {
+                            statusEl.innerHTML = '<span class="sf-status-dot offline"></span><span style="color:#f59e0b;">设备离线</span>';
+                        } else {
+                            statusEl.innerHTML = '<span class="sf-status-dot online"></span><span style="color:#22c55e;">设备在线</span>';
+                        }
+                        loadData();
+                        if (!currentMetric || !metricConfig[currentMetric]) return;
+                        const sel = metricConfig[currentMetric];
+                        historyChart.data.labels = labels;
+                        historyChart.data.datasets[0].data = sel.data;
+                        historyChart.data.datasets[0].pointRadius = labels.length > 50 ? 0 : 3;
+                        historyChart.update('none');
+                        renderTable(currentMetric);
+                    }
+                }
+            } catch(e) { console.error(e); }
+        }
+
+        initChart();
+        setInterval(syncData, 30000);
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+                const newModelStr = localStorage.getItem('iot_data_model');
+                if (newModelStr && JSON.stringify(currentModel) !== newModelStr) window.location.reload();
+            }
+        });
+    </script>
+    <script>if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
+</body>
+</html>

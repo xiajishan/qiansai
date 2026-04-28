@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>IoT Platform - 首页</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="stylesheet" href="css/theme.css">
+    <script src="js/config.js"></script>
+    <script>requireLogin();</script>
+    <script src="js/onenet.js"></script>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0d1628">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="apple-touch-icon" href="icons/icon.svg">
+</head>
+<body class="flex h-screen overflow-hidden">
+
+    <!-- PC Sidebar -->
+    <aside class="sf-sidebar">
+        <div class="sf-logo">
+            <div class="sf-logo-icon"><i class="fas fa-network-wired"></i></div>
+            <span class="sf-logo-text">IoT <span>Platform</span></span>
+        </div>
+        <nav class="sf-nav">
+            <a href="index.html" class="sf-nav-item active">
+                <i class="fas fa-home"></i> 首页
+            </a>
+            <a href="monitoring.html" class="sf-nav-item">
+                <i class="fas fa-chart-bar"></i> 监测
+            </a>
+            <a href="control.html" class="sf-nav-item">
+                <i class="fas fa-sliders-h"></i> 控制
+            </a>
+            <a href="history.html" class="sf-nav-item">
+                <i class="fas fa-chart-line"></i> 历史
+            </a>
+            <a href="alerts.html" class="sf-nav-item">
+                <i class="fas fa-bell"></i> 报警
+            </a>
+            <a href="settings.html" class="sf-nav-item">
+                <i class="fas fa-cog"></i> 设置
+            </a>
+        </nav>
+        <div class="sf-sidebar-footer">© 2026 IoT Platform</div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="flex-1 flex flex-col h-screen overflow-y-auto w-full relative sf-grid-bg">
+
+        <!-- Header -->
+        <header class="sf-header">
+            <div class="flex items-center gap-4">
+                <span class="sf-header-title" id="mainTitle">IoT Platform</span>
+                <div style="width:1px;height:20px;background:rgba(56,139,253,0.2);"></div>
+                <div class="flex items-center gap-2">
+                    <span id="connIndicator" class="sf-status-dot connecting"></span>
+                    <span id="connStatus" class="text-sm font-medium" style="color:var(--text-secondary);">正在连接...</span>
+                </div>
+            </div>
+            <div class="flex items-center gap-3">
+                <button id="syncBtn" class="sf-btn sf-btn-ghost" style="padding:8px 10px;">
+                    <i class="fas fa-sync-alt"></i>
+                </button>
+                <div style="width:32px;height:32px;border-radius:50%;background:rgba(59,130,246,0.15);border:1px solid rgba(59,130,246,0.3);display:flex;align-items:center;justify-content:center;color:#60a5fa;">
+                    <i class="fas fa-user-shield text-sm"></i>
+                </div>
+            </div>
+        </header>
+
+        <main class="p-6 space-y-5 flex-1">
+            <!-- Alert Banner -->
+            <a href="alerts.html" id="alertBanner" class="hidden items-center justify-between p-4 rounded-2xl transition-all active:scale-[0.99]"
+               style="background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.25);box-shadow:0 0 20px rgba(239,68,68,0.1);">
+                <div class="flex items-center gap-3">
+                    <div style="width:40px;height:40px;border-radius:50%;background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.3);display:flex;align-items:center;justify-content:center;color:#f87171;flex-shrink:0;">
+                        <i class="fas fa-exclamation-triangle text-sm"></i>
+                    </div>
+                    <div>
+                        <div class="font-bold text-sm" style="color:#f87171;">环境异常警报</div>
+                        <div id="alertMessage" class="text-xs mt-0.5" style="color:rgba(248,113,113,0.7);">检测到数据异常</div>
+                    </div>
+                </div>
+                <i class="fas fa-chevron-right text-xs" style="color:rgba(248,113,113,0.5);"></i>
+            </a>
+
+            <!-- Cards Grid -->
+            <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4" id="cardsGrid"></div>
+        </main>
+    </div>
+
+    <!-- Mobile Bottom Nav -->
+    <nav class="sf-bottom-nav">
+        <div class="sf-bottom-nav-inner">
+            <a href="index.html" class="sf-bottom-nav-item active"><i class="fas fa-home"></i><span>首页</span></a>
+            <a href="monitoring.html" class="sf-bottom-nav-item"><i class="fas fa-chart-bar"></i><span>监测</span></a>
+            <a href="control.html" class="sf-bottom-nav-item"><i class="fas fa-sliders-h"></i><span>控制</span></a>
+            <a href="history.html" class="sf-bottom-nav-item"><i class="fas fa-chart-line"></i><span>历史</span></a>
+            <a href="alerts.html" class="sf-bottom-nav-item"><i class="fas fa-bell"></i><span>报警</span></a>
+        </div>
+    </nav>
+
+    <!-- OneNet Config Modal -->
+    <div id="onenetAlertModal" class="fixed inset-0 z-[100] hidden items-center justify-center">
+        <div class="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity opacity-0" id="oamBackdrop" onclick="closeOneNetAlertModal()"></div>
+        <div class="sf-modal-content relative w-full max-w-md flex flex-col z-10 transform scale-95 opacity-0 transition-all duration-200" id="oamContent">
+            <div class="p-6 pb-4 flex items-center gap-4" style="border-bottom:1px solid var(--border-color);">
+                <div style="width:40px;height:40px;border-radius:50%;background:rgba(245,158,11,0.15);border:1px solid rgba(245,158,11,0.3);display:flex;align-items:center;justify-content:center;color:#fbbf24;flex-shrink:0;">
+                    <i class="fas fa-exclamation-triangle"></i>
+                </div>
+                <div>
+                    <div class="font-bold" style="color:var(--text-primary);">未配置云平台</div>
+                    <div class="text-xs mt-0.5" style="color:var(--text-muted);">需要配置 OneNet 参数</div>
+                </div>
+            </div>
+            <div class="p-6">
+                <p class="text-sm leading-relaxed" style="color:var(--text-secondary);">系统尚未配置云平台连接参数，无法获取设备数据。是否立即前往"系统设置"进行配置？</p>
+            </div>
+            <div class="p-5 pt-0 flex gap-3">
+                <button onclick="closeOneNetAlertModal()" class="sf-btn sf-btn-ghost flex-1 justify-center py-2.5">取消</button>
+                <button onclick="goToSettings()" class="sf-btn sf-btn-primary flex-1 justify-center py-2.5">立即配置</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentModel = getDataModel();
+
+        function loadDashboardTitle() {
+            const t = localStorage.getItem('iot_dashboard_title');
+            document.getElementById('mainTitle').innerText = t || 'IoT Platform';
+        }
+
+        function renderDashboard() {
+            const grid = document.getElementById('cardsGrid');
+            grid.innerHTML = '';
+
+            currentModel.sensors.forEach(s => {
+                grid.innerHTML += `
+                <a href="monitoring.html" class="sf-card p-5 flex flex-col justify-between cursor-pointer group" style="min-height:130px;">
+                    <div class="flex justify-between items-start mb-3">
+                        <div style="width:44px;height:44px;border-radius:12px;background:${getColorStyle(s.color).iconBg};border:1px solid ${getColorStyle(s.color).iconBorder};display:flex;align-items:center;justify-content:center;color:${getColorStyle(s.color).iconColor};transition:transform 0.2s;" class="group-hover:scale-110">
+                            <i class="fas ${s.icon} text-base"></i>
+                        </div>
+                        <span id="sensor-status-${s.id}" class="sf-badge sf-badge-info text-xs">获取中</span>
+                    </div>
+                    <div>
+                        <div class="text-xs mb-1 truncate" style="color:var(--text-secondary);">${s.name}</div>
+                        <div class="flex items-baseline gap-1">
+                            <span id="sensor-val-${s.id}" class="sf-value" style="font-size:1.75rem;">--</span>
+                            <span class="text-xs font-bold" style="color:var(--text-muted);">${s.unit}</span>
+                        </div>
+                    </div>
+                </a>`;
+            });
+
+            currentModel.controls.forEach(c => {
+                grid.innerHTML += `
+                <a href="control.html" class="sf-card p-5 cursor-pointer group">
+                    <div class="flex justify-between items-center h-full">
+                        <div class="flex items-center gap-3">
+                            <div style="width:44px;height:44px;border-radius:12px;background:${getColorStyle(c.color).iconBg};border:1px solid ${getColorStyle(c.color).iconBorder};display:flex;align-items:center;justify-content:center;color:${getColorStyle(c.color).iconColor};flex-shrink:0;transition:transform 0.2s;" class="group-hover:scale-110">
+                                <i class="fas ${c.icon} text-base"></i>
+                            </div>
+                            <div>
+                                <div class="text-xs mb-1" style="color:var(--text-secondary);">${c.name}</div>
+                                <span id="control-status-${c.id}" class="sf-badge sf-badge-info">--</span>
+                            </div>
+                        </div>
+                        <i class="fas fa-chevron-right text-xs" style="color:var(--text-muted);"></i>
+                    </div>
+                </a>`;
+            });
+        }
+
+        loadDashboardTitle();
+        renderDashboard();
+
+        async function syncData() {
+            const syncBtn = document.getElementById('syncBtn');
+            const syncIcon = syncBtn.querySelector('i');
+            const connIndicator = document.getElementById('connIndicator');
+            const connStatus = document.getElementById('connStatus');
+
+            syncIcon.classList.add('fa-spin');
+            syncBtn.disabled = true;
+
+            try {
+                if (typeof OneNetService !== 'undefined') {
+                    const data = await OneNetService.getLatestData();
+                    if (data) {
+                        updateUI(data);
+                        if (data._isOnline === false) {
+                            connIndicator.className = 'sf-status-dot offline';
+                            connStatus.innerText = '设备离线';
+                            connStatus.style.color = '#f59e0b';
+                        } else {
+                            connIndicator.className = 'sf-status-dot online';
+                            connStatus.innerText = '设备在线';
+                            connStatus.style.color = '#22c55e';
+                        }
+                    } else {
+                        throw new Error('未获取到有效数据');
+                    }
+                }
+            } catch (e) {
+                console.error('Sync failed:', e);
+            } finally {
+                setTimeout(() => {
+                    syncIcon.classList.remove('fa-spin');
+                    syncBtn.disabled = false;
+                }, 1000);
+            }
+        }
+
+        function updateUI(data, isFromCache = false) {
+            let hasAlert = false;
+            let latestAlertMsg = '';
+
+            const checkAlert = (type, val, thresh, title, isHigh) => {
+                if (isFromCache || data._isMock || data._isOnline === false) return;
+                let alarmStates = JSON.parse(localStorage.getItem('iot_alarm_states') || '{}');
+                const stateKey = `${type}_${isHigh ? 'high' : 'low'}`;
+                if (isHigh ? val > thresh : val < thresh) {
+                    hasAlert = true;
+                    latestAlertMsg = title;
+                    if (alarmStates[stateKey]) return;
+                    let alerts = JSON.parse(localStorage.getItem('iot_alerts') || '[]');
+                    const lastAlert = alerts.find(a => a.title === title);
+                    const now = new Date();
+                    if (!lastAlert || (now.getTime() - new Date(lastAlert.timestamp).getTime() > 5 * 60 * 1000)) {
+                        alarmStates[stateKey] = true;
+                        localStorage.setItem('iot_alarm_states', JSON.stringify(alarmStates));
+                        alerts.unshift({
+                            id: Date.now(), title, type,
+                            currentValue: val, threshold: thresh,
+                            unit: currentModel.sensors.find(s => s.id === type)?.unit || '',
+                            time: `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`,
+                            timestamp: now.getTime(), status: 'unread', isCritical: true
+                        });
+                        if (alerts.length > 50) alerts.pop();
+                        localStorage.setItem('iot_alerts', JSON.stringify(alerts));
+                    }
+                } else {
+                    if (alarmStates[stateKey]) {
+                        alarmStates[stateKey] = false;
+                        localStorage.setItem('iot_alarm_states', JSON.stringify(alarmStates));
+                    }
+                }
+            };
+
+            currentModel.sensors.forEach(s => {
+                if (data[s.id] !== undefined) {
+                    const decimals = typeof getDecimals === 'function' ? getDecimals(s.dataType, s.step) : 1;
+                    const val = Number(data[s.id]).toFixed(decimals);
+                    const valEl = document.getElementById(`sensor-val-${s.id}`);
+                    if (valEl) valEl.innerText = val;
+                    const statusEl = document.getElementById(`sensor-status-${s.id}`);
+                    if (statusEl) {
+                        const numericVal = Number(val);
+                        if (numericVal > s.max) {
+                            statusEl.innerText = '过高';
+                            statusEl.className = 'sf-badge sf-badge-alert';
+                            checkAlert(s.id, numericVal, s.max, `${s.name}过高报警`, true);
+                        } else if (numericVal < s.min) {
+                            statusEl.innerText = '过低';
+                            statusEl.className = 'sf-badge sf-badge-alert';
+                            checkAlert(s.id, numericVal, s.min, `${s.name}过低报警`, false);
+                        } else {
+                            statusEl.innerText = '正常';
+                            statusEl.className = 'sf-badge sf-badge-normal';
+                        }
+                    }
+                }
+            });
+
+            currentModel.controls.forEach(c => {
+                if (data[c.id] !== undefined) {
+                    const statusEl = document.getElementById(`control-status-${c.id}`);
+                    if (statusEl) {
+                        if (c.dataType === 'int32' || c.dataType === 'float' || c.dataType === 'double' || c.dataType === 'string') {
+                            statusEl.innerText = String(data[c.id]);
+                            statusEl.className = 'sf-badge sf-badge-info';
+                        } else {
+                            const isOn = !!data[c.id];
+                            statusEl.innerText = isOn ? '已开启' : '已关闭';
+                            statusEl.className = isOn ? 'sf-badge sf-badge-normal' : 'sf-badge sf-badge-info';
+                        }
+                    }
+                }
+            });
+
+            const alertBanner = document.getElementById('alertBanner');
+            if (hasAlert) {
+                alertBanner.style.display = 'flex';
+                document.getElementById('alertMessage').innerText = latestAlertMsg;
+            } else {
+                alertBanner.style.display = 'none';
+            }
+        }
+
+        document.getElementById('syncBtn').addEventListener('click', syncData);
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+                loadDashboardTitle();
+                const newModelStr = localStorage.getItem('iot_data_model');
+                if (newModelStr && JSON.stringify(currentModel) !== newModelStr) {
+                    currentModel = JSON.parse(newModelStr);
+                    renderDashboard();
+                    syncData();
+                }
+            }
+        });
+
+        const cachedData = localStorage.getItem('iot_latest_data');
+        if (cachedData) {
+            try { updateUI(JSON.parse(cachedData), true); } catch (e) { console.error(e); }
+        }
+
+        function checkOneNetConfig() {
+            const config = JSON.parse(localStorage.getItem('iot_onenet_config') || 'null');
+            if (!config || !config.productId || !config.deviceName || !config.token) {
+                document.getElementById('connIndicator').className = 'sf-status-dot offline';
+                document.getElementById('connStatus').innerText = '请先前往设置配置OneNet';
+                document.getElementById('connStatus').style.color = '#f59e0b';
+                setTimeout(openOneNetAlertModal, 500);
+                return false;
+            }
+            return true;
+        }
+
+        function openOneNetAlertModal() {
+            const modal = document.getElementById('onenetAlertModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            setTimeout(() => {
+                document.getElementById('oamBackdrop').classList.remove('opacity-0');
+                document.getElementById('oamContent').classList.remove('scale-95', 'opacity-0');
+            }, 10);
+        }
+
+        function closeOneNetAlertModal() {
+            document.getElementById('oamBackdrop').classList.add('opacity-0');
+            document.getElementById('oamContent').classList.add('scale-95', 'opacity-0');
+            setTimeout(() => {
+                const modal = document.getElementById('onenetAlertModal');
+                modal.classList.remove('flex');
+                modal.classList.add('hidden');
+            }, 200);
+        }
+
+        function goToSettings() { window.location.href = 'settings.html'; }
+
+        if (checkOneNetConfig()) {
+            setTimeout(syncData, 500);
+            setInterval(syncData, 30000);
+        }
+    </script>
+    <script>if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
+</body>
+</html>

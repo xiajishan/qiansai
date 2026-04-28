@@ -1,0 +1,23 @@
+{
+  "name": "IoT Platform",
+  "short_name": "IoT",
+  "description": "IoT 物联网管理平台",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#070d1a",
+  "theme_color": "#0d1628",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    { "name": "监测", "url": "./monitoring.html", "icons": [{"src": "icons/icon.svg", "sizes": "any"}] },
+    { "name": "控制", "url": "./control.html",    "icons": [{"src": "icons/icon.svg", "sizes": "any"}] },
+    { "name": "报警", "url": "./alerts.html",     "icons": [{"src": "icons/icon.svg", "sizes": "any"}] }
+  ]
+}

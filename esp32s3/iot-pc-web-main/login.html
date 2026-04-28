@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>IoT Platform - 登录</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="stylesheet" href="css/theme.css">
+    <style>
+        body { background-color: #070d1a; overflow: hidden; }
+
+        .login-bg {
+            position: fixed; inset: 0;
+            background:
+                radial-gradient(ellipse 80% 60% at 20% 50%, rgba(59,130,246,0.08) 0%, transparent 60%),
+                radial-gradient(ellipse 60% 80% at 80% 50%, rgba(6,182,212,0.06) 0%, transparent 60%),
+                #070d1a;
+        }
+
+        .grid-bg {
+            position: fixed; inset: 0;
+            background-image:
+                linear-gradient(rgba(59,130,246,0.04) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(59,130,246,0.04) 1px, transparent 1px);
+            background-size: 48px 48px;
+        }
+
+        .login-panel {
+            background: rgba(13,22,40,0.85);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(56,139,253,0.2);
+            border-radius: 24px;
+            box-shadow: 0 0 60px rgba(0,0,0,0.5), 0 0 30px rgba(59,130,246,0.08);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .login-panel::before {
+            content: '';
+            position: absolute; top: 0; left: 0; right: 0;
+            height: 1px;
+            background: linear-gradient(to right, transparent, rgba(59,130,246,0.6), rgba(6,182,212,0.4), transparent);
+        }
+
+        .login-input {
+            background: rgba(255,255,255,0.04);
+            border: 1px solid rgba(56,139,253,0.2);
+            border-radius: 12px;
+            color: #e2eaf8;
+            padding: 12px 14px 12px 44px;
+            font-size: 14px;
+            width: 100%;
+            outline: none;
+            transition: all 0.2s;
+        }
+        .login-input:focus {
+            border-color: rgba(59,130,246,0.5);
+            background: rgba(59,130,246,0.06);
+            box-shadow: 0 0 0 3px rgba(59,130,246,0.1);
+        }
+        .login-input::placeholder { color: rgba(122,156,196,0.5); }
+
+        .login-btn {
+            width: 100%;
+            padding: 13px;
+            background: linear-gradient(135deg, #2563eb, #0891b2);
+            color: white;
+            font-weight: 700;
+            font-size: 14px;
+            border-radius: 12px;
+            border: none;
+            cursor: pointer;
+            transition: all 0.2s;
+            letter-spacing: 0.05em;
+            position: relative;
+            overflow: hidden;
+        }
+        .login-btn::before {
+            content: '';
+            position: absolute; inset: 0;
+            background: linear-gradient(135deg, rgba(255,255,255,0.1), transparent);
+        }
+        .login-btn:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 8px 24px rgba(37,99,235,0.4), 0 0 20px rgba(8,145,178,0.3);
+        }
+        .login-btn:active { transform: translateY(0); }
+
+        .left-panel {
+            background: linear-gradient(135deg, rgba(13,22,40,0.9), rgba(7,13,26,0.95));
+            border-right: 1px solid rgba(56,139,253,0.15);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .left-panel::after {
+            content: '';
+            position: absolute; inset: 0;
+            background:
+                radial-gradient(ellipse 70% 50% at 50% 50%, rgba(59,130,246,0.08), transparent);
+        }
+
+        .hex-grid {
+            position: absolute; inset: 0; opacity: 0.15;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='100'%3E%3Cpath d='M28 66L0 50V16L28 0l28 16v34L28 66zm0-2l26-15V18L28 2 2 18v31l26 15z' fill='%233b82f6'/%3E%3C/svg%3E");
+            background-size: 56px 100px;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-8px); }
+        }
+        .float-anim { animation: float 4s ease-in-out infinite; }
+
+        .stat-chip {
+            background: rgba(59,130,246,0.1);
+            border: 1px solid rgba(59,130,246,0.2);
+            border-radius: 10px;
+            padding: 8px 14px;
+            display: flex; align-items: center; gap: 8px;
+        }
+    </style>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0d1628">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="apple-touch-icon" href="icons/icon.svg">
+</head>
+<body class="min-h-screen flex items-center justify-center">
+    <div class="login-bg"></div>
+    <div class="grid-bg"></div>
+
+    <div class="relative z-10 w-full max-w-5xl mx-4 flex rounded-3xl overflow-hidden shadow-2xl" style="min-height:580px;">
+
+        <!-- Left Panel -->
+        <div class="left-panel hidden lg:flex lg:w-1/2 flex-col justify-between p-12 relative">
+            <div class="hex-grid"></div>
+            <div class="relative z-10">
+                <div class="flex items-center gap-3 mb-2">
+                    <div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background:rgba(59,130,246,0.2);border:1px solid rgba(59,130,246,0.4);">
+                        <i class="fas fa-network-wired text-cyan-400 text-lg"></i>
+                    </div>
+                    <span class="text-white font-bold text-xl tracking-wider">IoT Platform</span>
+                </div>
+            </div>
+
+            <div class="relative z-10 float-anim">
+                <h1 class="text-4xl font-black leading-tight mb-4" style="color:#e2eaf8;">
+                    智能物联<br/>
+                    <span style="background:linear-gradient(135deg,#60a5fa,#22d3ee);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">实时掌控</span>
+                </h1>
+                <p class="text-sm leading-relaxed mb-8" style="color:#7a9cc4;">
+                    企业级物联网设备监控与管理平台，提供实时数据监测、远程控制、历史分析与智能报警。
+                </p>
+                <div class="flex gap-3 flex-wrap">
+                    <div class="stat-chip">
+                        <i class="fas fa-satellite-dish text-cyan-400 text-xs"></i>
+                        <span class="text-xs font-bold text-blue-300">实时监测</span>
+                    </div>
+                    <div class="stat-chip">
+                        <i class="fas fa-shield-alt text-blue-400 text-xs"></i>
+                        <span class="text-xs font-bold text-blue-300">安全可靠</span>
+                    </div>
+                    <div class="stat-chip">
+                        <i class="fas fa-bolt text-yellow-400 text-xs"></i>
+                        <span class="text-xs font-bold text-blue-300">低延迟</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="relative z-10 text-xs font-medium tracking-wide" style="color:#3d5a80;">
+                © 2026 IoT Platform
+            </div>
+        </div>
+
+        <!-- Right Panel -->
+        <div class="login-panel w-full lg:w-1/2 flex items-center justify-center p-10">
+            <div class="w-full max-w-sm">
+                <div class="mb-8">
+                    <h2 class="text-2xl font-black mb-1" style="color:#e2eaf8;">欢迎登录</h2>
+                    <p class="text-sm" style="color:#7a9cc4;">请输入管理员账号与密码</p>
+                </div>
+
+                <form id="loginForm" class="space-y-5">
+                    <div>
+                        <label class="block text-xs font-bold mb-2" style="color:#7a9cc4;letter-spacing:0.05em;">账号</label>
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none" style="color:#3d5a80;">
+                                <i class="fas fa-user text-sm"></i>
+                            </div>
+                            <input type="text" id="username" placeholder="请输入管理员账号" required class="login-input">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold mb-2" style="color:#7a9cc4;letter-spacing:0.05em;">密码</label>
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none" style="color:#3d5a80;">
+                                <i class="fas fa-lock text-sm"></i>
+                            </div>
+                            <input type="password" id="password" placeholder="请输入密码" required class="login-input">
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between">
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" id="autoLogin" class="w-4 h-4 rounded" style="accent-color:#3b82f6;">
+                            <span class="text-xs font-medium" style="color:#7a9cc4;">自动登录 (7天)</span>
+                        </label>
+                        <a href="#" class="text-xs font-bold" style="color:#60a5fa;">忘记密码?</a>
+                    </div>
+
+                    <button type="submit" class="login-btn">
+                        <i class="fas fa-sign-in-alt mr-2"></i>登录系统
+                    </button>
+                </form>
+
+                <div class="lg:hidden text-center text-xs font-medium mt-8" style="color:#3d5a80;">
+                    © 2026 IoT Platform
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="fixed top-6 left-1/2 -translate-x-1/2 px-6 py-3 rounded-xl text-sm font-bold shadow-lg opacity-0 pointer-events-none z-50 transition-all duration-300 -translate-y-2 flex items-center gap-2"
+         style="background:rgba(13,22,40,0.95);border:1px solid rgba(239,68,68,0.4);color:#f87171;box-shadow:0 0 20px rgba(239,68,68,0.2);">
+        <i class="fas fa-exclamation-circle"></i>
+        <span id="toastMsg">账号或密码错误</span>
+    </div>
+
+    <script>
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMsg').innerText = msg;
+            toast.classList.remove('opacity-0', '-translate-y-2');
+            toast.classList.add('opacity-100', 'translate-y-0');
+            setTimeout(() => {
+                toast.classList.add('opacity-0', '-translate-y-2');
+                toast.classList.remove('opacity-100', 'translate-y-0');
+            }, 3000);
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const lastLogin = localStorage.getItem('lastLoginTime');
+            if (lastLogin && Date.now() - parseInt(lastLogin) < 7 * 24 * 60 * 60 * 1000) {
+                window.location.href = 'index.html';
+            }
+        });
+
+        document.getElementById('loginForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            const autoLogin = document.getElementById('autoLogin').checked;
+            if (username === 'admin' && password === '12345678') {
+                localStorage.setItem('iot_logged_in', '1');
+                if (autoLogin) localStorage.setItem('lastLoginTime', Date.now());
+                else localStorage.removeItem('lastLoginTime');
+                window.location.href = 'index.html';
+            } else {
+                showToast('账号或密码错误！');
+            }
+        });
+    </script>
+    <script>if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
+</body>
+</html>

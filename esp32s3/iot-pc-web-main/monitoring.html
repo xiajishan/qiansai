@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>IoT Platform - 环境监测</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="stylesheet" href="css/theme.css">
+    <script src="js/config.js"></script>
+    <script>requireLogin();</script>
+    <script src="js/onenet.js"></script>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0d1628">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="apple-touch-icon" href="icons/icon.svg">
+</head>
+<body class="flex h-screen overflow-hidden">
+
+    <!-- PC Sidebar -->
+    <aside class="sf-sidebar">
+        <div class="sf-logo">
+            <div class="sf-logo-icon"><i class="fas fa-network-wired"></i></div>
+            <span class="sf-logo-text">IoT <span>Platform</span></span>
+        </div>
+        <nav class="sf-nav">
+            <a href="index.html" class="sf-nav-item"><i class="fas fa-home"></i> 首页</a>
+            <a href="monitoring.html" class="sf-nav-item active"><i class="fas fa-chart-bar"></i> 监测</a>
+            <a href="control.html" class="sf-nav-item"><i class="fas fa-sliders-h"></i> 控制</a>
+            <a href="history.html" class="sf-nav-item"><i class="fas fa-chart-line"></i> 历史</a>
+            <a href="alerts.html" class="sf-nav-item"><i class="fas fa-bell"></i> 报警</a>
+            <a href="settings.html" class="sf-nav-item"><i class="fas fa-cog"></i> 设置</a>
+        </nav>
+        <div class="sf-sidebar-footer">© 2026 IoT Platform</div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="flex-1 flex flex-col h-screen overflow-y-auto w-full sf-grid-bg">
+
+        <!-- Header -->
+        <header class="sf-header">
+            <span class="sf-header-title">实时环境监测</span>
+            <div class="flex items-center gap-3">
+                <button id="refreshBtn" class="sf-btn sf-btn-primary">
+                    <i class="fas fa-sync-alt text-xs" id="refreshIcon"></i>
+                    <span>刷新数据</span>
+                </button>
+                <div style="width:32px;height:32px;border-radius:50%;background:rgba(59,130,246,0.15);border:1px solid rgba(59,130,246,0.3);display:flex;align-items:center;justify-content:center;color:#60a5fa;">
+                    <i class="fas fa-user-shield text-sm"></i>
+                </div>
+            </div>
+        </header>
+
+        <main class="p-6 space-y-5 sf-main-content">
+            <!-- Sensor Cards -->
+            <div id="sensorCardsContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+
+            <!-- Trend Chart -->
+            <div class="sf-card p-6">
+                <div class="flex justify-between items-center mb-5">
+                    <span class="font-bold text-sm" style="color:var(--text-primary);">近30分钟变化趋势</span>
+                    <a href="history.html" id="historyLink" class="sf-btn sf-btn-ghost" style="padding:6px 12px;font-size:12px;">
+                        历史详情 <i class="fas fa-chevron-right ml-1 text-xs"></i>
+                    </a>
+                </div>
+
+                <!-- Tabs -->
+                <div id="chartTabsContainer" class="sf-tabs mb-5 overflow-x-auto"></div>
+
+                <div id="trendChartWrap" class="relative cursor-pointer transition-opacity duration-300" style="height:320px;"
+                     onclick="document.getElementById('historyLink').click()">
+                    <canvas id="trendChart"></canvas>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Mobile Bottom Nav -->
+    <nav class="sf-bottom-nav">
+        <div class="sf-bottom-nav-inner">
+            <a href="index.html" class="sf-bottom-nav-item"><i class="fas fa-home"></i><span>首页</span></a>
+            <a href="monitoring.html" class="sf-bottom-nav-item active"><i class="fas fa-chart-bar"></i><span>监测</span></a>
+            <a href="control.html" class="sf-bottom-nav-item"><i class="fas fa-sliders-h"></i><span>控制</span></a>
+            <a href="history.html" class="sf-bottom-nav-item"><i class="fas fa-chart-line"></i><span>历史</span></a>
+            <a href="alerts.html" class="sf-bottom-nav-item"><i class="fas fa-bell"></i><span>报警</span></a>
+        </div>
+    </nav>
+
+    <script>
+        const currentModel = getDataModel();
+        const sensors = currentModel.sensors;
+
+        const CHART_COLORS = {
+            'orange': '#f97316', 'blue': '#3b82f6', 'slate': '#64748b', 'cyan': '#06b6d4',
+            'teal': '#14b8a6', 'yellow': '#eab308', 'red': '#ef4444', 'green': '#22c55e',
+            'purple': '#a855f7', 'pink': '#ec4899'
+        };
+        const CHART_BG_COLORS = {
+            'orange': 'rgba(249,115,22,0.2)', 'blue': 'rgba(59,130,246,0.2)',
+            'slate': 'rgba(100,116,139,0.2)', 'cyan': 'rgba(6,182,212,0.2)',
+            'teal': 'rgba(20,184,166,0.2)', 'yellow': 'rgba(234,179,8,0.2)',
+            'red': 'rgba(239,68,68,0.2)', 'green': 'rgba(34,197,94,0.2)',
+            'purple': 'rgba(168,85,247,0.2)', 'pink': 'rgba(236,72,153,0.2)'
+        };
+
+        let currentMetric = sensors.length > 0 ? sensors[0].id : null;
+        let trendChart = null;
+
+        function initUI() {
+            const container = document.getElementById('sensorCardsContainer');
+            const tabsContainer = document.getElementById('chartTabsContainer');
+
+            sensors.forEach((s, index) => {
+                container.innerHTML += `
+                <a href="history.html?metric=${s.id}" class="sf-card p-5 flex flex-col cursor-pointer group">
+                    <div class="flex justify-between items-start mb-4">
+                        <div>
+                            <div class="text-xs font-bold uppercase tracking-widest mb-2" style="color:var(--text-muted);">${s.name}</div>
+                            <div class="flex items-baseline gap-1.5">
+                                <span id="val-${s.id}" class="sf-value sf-value-glow" style="font-size:2rem;">--</span>
+                                <span class="text-sm font-bold" style="color:var(--text-muted);">${s.unit}</span>
+                            </div>
+                        </div>
+                        <div style="width:48px;height:48px;border-radius:12px;background:${getColorStyle(s.color).iconBg};border:1px solid ${getColorStyle(s.color).iconBorder};display:flex;align-items:center;justify-content:center;color:${getColorStyle(s.color).iconColor};transition:transform 0.2s;" class="group-hover:scale-110">
+                            <i class="fas ${s.icon} text-xl"></i>
+                        </div>
+                    </div>
+                    <div id="status-${s.id}" class="sf-badge sf-badge-info w-max">
+                        <span class="sf-status-dot connecting"></span>
+                        等待数据 (${s.min}–${s.max}${s.unit})
+                    </div>
+                </a>`;
+
+                tabsContainer.innerHTML += `
+                <button type="button" data-metric="${s.id}" class="sf-tab ${index === 0 ? 'active' : ''}">${s.name}</button>`;
+            });
+
+            document.querySelectorAll('.sf-tab').forEach(tab => {
+                tab.addEventListener('click', function() { setMetric(this.dataset.metric); });
+            });
+
+            if (currentMetric) document.getElementById('historyLink').href = `history.html?metric=${currentMetric}`;
+        }
+
+        initUI();
+
+        const cachedData = localStorage.getItem('iot_latest_data');
+        if (cachedData) { try { updateCards(JSON.parse(cachedData)); } catch(e) {} }
+
+        async function syncData(isManual = false) {
+            const icon = document.getElementById('refreshIcon');
+            if (isManual && icon) icon.classList.add('fa-spin');
+            try {
+                if (typeof OneNetService !== 'undefined') {
+                    const data = await OneNetService.getLatestData();
+                    if (data) { updateCards(data); updateChartRealtime(data); }
+                }
+            } catch(e) { console.error(e); }
+            finally {
+                if (isManual && icon) setTimeout(() => icon.classList.remove('fa-spin'), 500);
+            }
+        }
+
+        document.getElementById('refreshBtn').addEventListener('click', () => syncData(true));
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+                const newModelStr = localStorage.getItem('iot_data_model');
+                if (newModelStr && JSON.stringify(currentModel) !== newModelStr) window.location.reload();
+            }
+        });
+
+        function updateCards(data) {
+            sensors.forEach(s => {
+                if (data[s.id] === undefined) return;
+                const decimals = typeof getDecimals === 'function' ? getDecimals(s.dataType, s.step) : 1;
+                const val = Number(data[s.id]).toFixed(decimals);
+                const valEl = document.getElementById(`val-${s.id}`);
+                if (valEl) valEl.innerText = val;
+                const statusEl = document.getElementById(`status-${s.id}`);
+                if (!statusEl) return;
+                const n = Number(val);
+                if (n > s.max || n < s.min) {
+                    statusEl.className = 'sf-badge sf-badge-alert w-max';
+                    statusEl.innerHTML = `<span class="sf-status-dot offline"></span>状态异常 (${n > s.max ? '偏高' : '偏低'})`;
+                } else {
+                    statusEl.className = 'sf-badge sf-badge-normal w-max';
+                    statusEl.innerHTML = `<span class="sf-status-dot online"></span>状态正常 (${s.min}–${s.max}${s.unit})`;
+                }
+            });
+        }
+
+        // Chart
+        const ctx = document.getElementById('trendChart').getContext('2d');
+        function createGradient(colorStr) {
+            const g = ctx.createLinearGradient(0, 0, 0, 260);
+            g.addColorStop(0, colorStr);
+            g.addColorStop(1, 'rgba(0,0,0,0)');
+            return g;
+        }
+
+        let historyData = JSON.parse(localStorage.getItem('iot_history_data') || '[]');
+        const displayData = historyData.slice(-7);
+        const labels = displayData.map(i => i.time);
+        if (labels.length === 0) {
+            const now = new Date();
+            labels.push(`${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`);
+        }
+
+        const metricConfig = {};
+        sensors.forEach(s => {
+            let dataArr = displayData.map(item => item.data[s.id] !== undefined ? item.data[s.id] : null);
+            if (dataArr.length === 0) dataArr.push(null);
+            const range = s.max - s.min;
+            const buffer = range * 0.2;
+            metricConfig[s.id] = {
+                label: s.name,
+                data: dataArr,
+                borderColor: CHART_COLORS[s.color] || CHART_COLORS['slate'],
+                gradientTop: CHART_BG_COLORS[s.color] || CHART_BG_COLORS['slate'],
+                min: Math.max(0, s.min - buffer),
+                max: s.max + buffer,
+                stepSize: Math.ceil(range / 5) || 1
+            };
+        });
+
+        if (currentMetric && metricConfig[currentMetric]) {
+            const cfg = metricConfig[currentMetric];
+            trendChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels,
+                    datasets: [{
+                        label: cfg.label,
+                        data: cfg.data,
+                        borderColor: cfg.borderColor,
+                        backgroundColor: createGradient(cfg.gradientTop),
+                        fill: true, tension: 0.45,
+                        pointRadius: 0, pointHoverRadius: 5, borderWidth: 2.5
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    animation: { duration: 450, easing: 'easeInOutQuart' },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: 'rgba(13,22,40,0.95)',
+                            borderColor: 'rgba(56,139,253,0.3)', borderWidth: 1,
+                            titleColor: '#7a9cc4', bodyColor: '#e2eaf8',
+                            titleFont: { size: 11 }, bodyFont: { size: 13, weight: 'bold' },
+                            padding: 10, displayColors: false, cornerRadius: 8
+                        }
+                    },
+                    scales: {
+                        y: {
+                            min: cfg.min, max: cfg.max,
+                            grid: { color: 'rgba(56,139,253,0.06)', drawBorder: false },
+                            ticks: { font: { size: 10, weight: '600' }, color: '#3d5a80', stepSize: cfg.stepSize, padding: 8 }
+                        },
+                        x: {
+                            grid: { display: false, drawBorder: false },
+                            ticks: { font: { size: 10, weight: '600' }, color: '#3d5a80', padding: 8 }
+                        }
+                    },
+                    interaction: { intersect: false, mode: 'index' }
+                }
+            });
+        }
+
+        function setMetric(metricKey) {
+            if (currentMetric === metricKey || !trendChart || !metricConfig[metricKey]) return;
+            currentMetric = metricKey;
+            document.getElementById('historyLink').href = `history.html?metric=${currentMetric}`;
+            const wrap = document.getElementById('trendChartWrap');
+            wrap.classList.add('opacity-60');
+            const sel = metricConfig[metricKey];
+            trendChart.data.datasets[0].label = sel.label;
+            trendChart.data.datasets[0].data = sel.data;
+            trendChart.data.datasets[0].borderColor = sel.borderColor;
+            trendChart.data.datasets[0].backgroundColor = createGradient(sel.gradientTop);
+            trendChart.options.scales.y.min = sel.min;
+            trendChart.options.scales.y.max = sel.max;
+            trendChart.options.scales.y.ticks.stepSize = sel.stepSize;
+            trendChart.update();
+            setTimeout(() => wrap.classList.remove('opacity-60'), 280);
+            document.querySelectorAll('.sf-tab').forEach(tab => {
+                tab.classList.toggle('active', tab.dataset.metric === metricKey);
+            });
+        }
+
+        function updateChartRealtime(data) {
+            if (!trendChart || !currentMetric) return;
+            const now = new Date();
+            const timeStr = `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`;
+            const newValue = data[currentMetric];
+            if (newValue === undefined) return;
+            trendChart.data.labels.push(timeStr);
+            trendChart.data.datasets[0].data.push(newValue);
+            metricConfig[currentMetric].data.push(newValue);
+            if (trendChart.data.labels.length > 7) {
+                trendChart.data.labels.shift();
+                trendChart.data.datasets[0].data.shift();
+                metricConfig[currentMetric].data.shift();
+            }
+            trendChart.update('none');
+        }
+
+        setTimeout(syncData, 500);
+        setInterval(syncData, 10000);
+    </script>
+    <script>if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
+</body>
+</html>

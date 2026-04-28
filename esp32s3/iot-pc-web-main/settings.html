@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>IoT Platform - 系统设置</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="stylesheet" href="css/theme.css">
+    <script src="js/config.js"></script>
+    <script>requireLogin();</script>
+    <style>
+        .settings-section-title {
+            font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
+            text-transform: uppercase; color: var(--text-muted);
+            display: flex; align-items: center; gap: 6px; margin-bottom: 10px; padding: 0 4px;
+        }
+        .settings-row {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 16px 20px; border-bottom: 1px solid var(--border-color);
+            cursor: pointer; transition: background 0.15s;
+        }
+        .settings-row:last-child { border-bottom: none; }
+        .settings-row:hover { background: rgba(59,130,246,0.04); }
+        .settings-icon {
+            width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center; font-size: 14px;
+        }
+    </style>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0d1628">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="apple-touch-icon" href="icons/icon.svg">
+</head>
+<body class="flex h-screen overflow-hidden">
+
+    <!-- PC Sidebar -->
+    <aside class="sf-sidebar">
+        <div class="sf-logo">
+            <div class="sf-logo-icon"><i class="fas fa-network-wired"></i></div>
+            <span class="sf-logo-text">IoT <span>Platform</span></span>
+        </div>
+        <nav class="sf-nav">
+            <a href="index.html" class="sf-nav-item"><i class="fas fa-home"></i> 首页</a>
+            <a href="monitoring.html" class="sf-nav-item"><i class="fas fa-chart-bar"></i> 监测</a>
+            <a href="control.html" class="sf-nav-item"><i class="fas fa-sliders-h"></i> 控制</a>
+            <a href="history.html" class="sf-nav-item"><i class="fas fa-chart-line"></i> 历史</a>
+            <a href="alerts.html" class="sf-nav-item"><i class="fas fa-bell"></i> 报警</a>
+            <a href="settings.html" class="sf-nav-item active"><i class="fas fa-cog"></i> 设置</a>
+        </nav>
+        <div class="sf-sidebar-footer">© 2026 IoT Platform</div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="flex-1 flex flex-col h-screen overflow-y-auto w-full sf-grid-bg">
+
+        <!-- Header -->
+        <header class="sf-header">
+            <span class="sf-header-title">系统设置</span>
+            <div class="flex items-center gap-3">
+                <div class="flex items-center gap-2 px-3 py-1.5 rounded-full" style="background:rgba(59,130,246,0.1);border:1px solid rgba(59,130,246,0.2);">
+                    <span class="sf-status-dot online"></span>
+                    <span class="text-xs font-bold" style="color:#60a5fa;">超级管理员</span>
+                </div>
+                <button onclick="logout()" class="sf-btn sf-btn-danger" style="padding:6px 12px;font-size:12px;">
+                    <i class="fas fa-sign-out-alt text-xs"></i> 退出登录
+                </button>
+            </div>
+        </header>
+
+        <main class="p-6 sf-main-content">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 max-w-6xl mx-auto">
+
+                <!-- Left Column -->
+                <div class="space-y-6">
+
+                    <!-- Device Model -->
+                    <section>
+                        <div class="settings-section-title">
+                            <i class="fas fa-microchip"></i> 数据模型与阈值管理
+                            <div class="flex gap-2 ml-auto">
+                                <button onclick="openDeviceModal('sensor')" class="sf-btn sf-btn-primary" style="padding:4px 10px;font-size:11px;"><i class="fas fa-plus"></i> 传感器</button>
+                                <button onclick="openDeviceModal('control')" class="sf-btn sf-btn-ghost" style="padding:4px 10px;font-size:11px;color:#34d399;border-color:rgba(52,211,153,0.3);"><i class="fas fa-plus"></i> 控制器</button>
+                            </div>
+                        </div>
+                        <div class="sf-card overflow-hidden">
+                            <div id="deviceList"></div>
+                        </div>
+                    </section>
+
+                    <!-- Notifications -->
+                    <section>
+                        <div class="settings-section-title"><i class="fas fa-bell"></i> 警报与通知</div>
+                        <div class="sf-card overflow-hidden">
+                            <div class="settings-row" style="cursor:default;">
+                                <div class="flex items-center gap-3">
+                                    <div class="settings-icon" style="background:rgba(234,179,8,0.15);color:#fbbf24;">
+                                        <i class="fas fa-volume-up"></i>
+                                    </div>
+                                    <span class="font-bold text-sm" style="color:var(--text-primary);">异常声音警报</span>
+                                </div>
+                                <div class="relative inline-block w-[3.2rem] h-[1.8rem] select-none">
+                                    <input type="checkbox" id="toggle-sound" checked class="toggle-checkbox absolute block w-0 h-0 opacity-0 pointer-events-none"/>
+                                    <label for="toggle-sound" class="sf-toggle-label block overflow-hidden h-[1.8rem] w-[3.2rem] rounded-full cursor-pointer"></label>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- System & Cloud -->
+                    <section>
+                        <div class="settings-section-title"><i class="fas fa-cog"></i> 系统与云平台</div>
+                        <div class="sf-card overflow-hidden">
+                            <div class="p-5" style="border-bottom:1px solid var(--border-color);">
+                                <label class="block text-xs font-bold mb-1" style="color:var(--text-secondary);">系统名称</label>
+                                <p class="text-xs mb-3" style="color:var(--text-muted);">用于首页顶部展示，建议填写项目或机房名称。</p>
+                                <div class="flex gap-2">
+                                    <input type="text" id="dashboardTitleInput" placeholder="IoT Platform" class="sf-input flex-1">
+                                    <button onclick="saveDashboardTitle()" class="sf-btn sf-btn-primary">保存</button>
+                                </div>
+                            </div>
+                            <div class="settings-row" onclick="openOneNetConfigModal()">
+                                <div class="flex items-center gap-3">
+                                    <div class="settings-icon" style="background:rgba(99,102,241,0.15);color:#818cf8;">
+                                        <i class="fas fa-cloud"></i>
+                                    </div>
+                                    <div>
+                                        <div class="font-bold text-sm" style="color:var(--text-primary);">OneNet 平台配置</div>
+                                        <div id="onenetStatusText" class="text-xs mt-0.5" style="color:var(--text-muted);">未配置，点击填写即可连接云平台</div>
+                                    </div>
+                                </div>
+                                <i class="fas fa-chevron-right text-xs" style="color:var(--text-muted);"></i>
+                            </div>
+                            <div class="settings-row" onclick="clearCache()">
+                                <div class="flex items-center gap-3">
+                                    <div class="settings-icon" style="background:rgba(239,68,68,0.1);color:#f87171;">
+                                        <i class="fas fa-trash-alt"></i>
+                                    </div>
+                                    <div>
+                                        <div class="font-bold text-sm" style="color:var(--text-primary);">恢复默认/清除缓存</div>
+                                        <div class="text-xs mt-0.5" style="color:var(--text-muted);">清除本机数据模型、历史记录等缓存。</div>
+                                    </div>
+                                </div>
+                                <i class="fas fa-chevron-right text-xs" style="color:var(--text-muted);"></i>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- Right Column -->
+                <div class="space-y-6">
+
+                    <!-- Quick Links -->
+                    <section>
+                        <div class="settings-section-title"><i class="fas fa-bolt"></i> 快捷入口</div>
+                        <div class="sf-card overflow-hidden">
+                            <a href="monitoring.html" class="settings-row">
+                                <div class="flex items-center gap-3">
+                                    <div class="settings-icon" style="background:rgba(6,182,212,0.15);color:#22d3ee;"><i class="fas fa-chart-bar"></i></div>
+                                    <span class="font-bold text-sm" style="color:var(--text-primary);">实时监测</span>
+                                </div>
+                                <i class="fas fa-chevron-right text-xs" style="color:var(--text-muted);"></i>
+                            </a>
+                            <a href="control.html" class="settings-row">
+                                <div class="flex items-center gap-3">
+                                    <div class="settings-icon" style="background:rgba(52,211,153,0.15);color:#34d399;"><i class="fas fa-sliders-h"></i></div>
+                                    <span class="font-bold text-sm" style="color:var(--text-primary);">设备控制</span>
+                                </div>
+                                <i class="fas fa-chevron-right text-xs" style="color:var(--text-muted);"></i>
+                            </a>
+                            <a href="history.html" class="settings-row">
+                                <div class="flex items-center gap-3">
+                                    <div class="settings-icon" style="background:rgba(168,85,247,0.15);color:#c084fc;"><i class="fas fa-chart-line"></i></div>
+                                    <span class="font-bold text-sm" style="color:var(--text-primary);">历史数据</span>
+                                </div>
+                                <i class="fas fa-chevron-right text-xs" style="color:var(--text-muted);"></i>
+                            </a>
+                            <a href="alerts.html" class="settings-row">
+                                <div class="flex items-center gap-3">
+                                    <div class="settings-icon" style="background:rgba(239,68,68,0.15);color:#f87171;"><i class="fas fa-bell"></i></div>
+                                    <span class="font-bold text-sm" style="color:var(--text-primary);">报警记录</span>
+                                </div>
+                                <i class="fas fa-chevron-right text-xs" style="color:var(--text-muted);"></i>
+                            </a>
+                        </div>
+                    </section>
+
+                    <!-- System Info -->
+                    <section>
+                        <div class="settings-section-title"><i class="fas fa-info-circle"></i> 系统信息</div>
+                        <div class="sf-card overflow-hidden">
+                            <div class="settings-row" style="cursor:default;">
+                                <span class="text-xs" style="color:var(--text-muted);">平台版本</span>
+                                <span class="text-xs font-bold font-mono" style="color:#60a5fa;">v1.0.0</span>
+                            </div>
+                            <div class="settings-row" style="cursor:default;">
+                                <span class="text-xs" style="color:var(--text-muted);">数据存储</span>
+                                <span class="text-xs font-bold" style="color:var(--text-secondary);">本地 localStorage</span>
+                            </div>
+                            <div class="settings-row" style="cursor:default;">
+                                <span class="text-xs" style="color:var(--text-muted);">云平台</span>
+                                <span class="text-xs font-bold" style="color:var(--text-secondary);">OneNet Studio</span>
+                            </div>
+                            <div class="settings-row" style="cursor:default;">
+                                <span class="text-xs" style="color:var(--text-muted);">PWA</span>
+                                <span class="text-xs font-bold" style="color:#34d399;"><i class="fas fa-check-circle mr-1"></i>已支持</span>
+                            </div>
+                        </div>
+                    </section>
+
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- Mobile Bottom Nav -->
+    <nav class="sf-bottom-nav">
+        <div class="sf-bottom-nav-inner">
+            <a href="index.html" class="sf-bottom-nav-item"><i class="fas fa-home"></i><span>首页</span></a>
+            <a href="monitoring.html" class="sf-bottom-nav-item"><i class="fas fa-chart-bar"></i><span>监测</span></a>
+            <a href="control.html" class="sf-bottom-nav-item"><i class="fas fa-sliders-h"></i><span>控制</span></a>
+            <a href="history.html" class="sf-bottom-nav-item"><i class="fas fa-chart-line"></i><span>历史</span></a>
+            <a href="alerts.html" class="sf-bottom-nav-item"><i class="fas fa-bell"></i><span>报警</span></a>
+        </div>
+    </nav>
+
+    <!-- Device Modal -->
+    <div id="deviceModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] hidden items-center justify-center px-4 opacity-0 transition-opacity duration-200">
+        <div class="sf-modal-content relative w-full max-w-lg max-h-[90vh] overflow-y-auto transform scale-95 transition-transform duration-200">
+            <div class="flex items-center justify-between p-6 pb-4" style="border-bottom:1px solid var(--border-color);">
+                <h3 id="deviceModalTitle" class="text-base font-bold" style="color:var(--text-primary);">添加传感器</h3>
+                <button onclick="closeDeviceModal()" class="w-8 h-8 flex items-center justify-center rounded-lg transition-colors" style="color:var(--text-muted);" onmouseover="this.style.background='rgba(59,130,246,0.1)'" onmouseout="this.style.background='transparent'">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="p-6 space-y-4">
+                <input type="hidden" id="editDeviceId">
+                <input type="hidden" id="editDeviceKind">
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold mb-1.5" style="color:var(--text-secondary);">名称 *</label>
+                        <input type="text" id="deviceName" placeholder="如：温度" class="sf-input w-full">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold mb-1.5" style="color:var(--text-secondary);">云端 Key *</label>
+                        <input type="text" id="deviceCloudKey" placeholder="如：temperature" class="sf-input w-full">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold mb-2" style="color:var(--text-secondary);">图标</label>
+                    <div id="iconPicker" class="grid grid-cols-8 gap-1.5"></div>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold mb-2" style="color:var(--text-secondary);">颜色</label>
+                    <div id="colorPicker" class="flex flex-wrap gap-2"></div>
+                </div>
+                <div id="sensorFields">
+                    <div class="grid grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold mb-1.5" style="color:var(--text-secondary);">单位</label>
+                            <input type="text" id="deviceUnit" placeholder="如：°C" class="sf-input w-full">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold mb-1.5" style="color:var(--text-secondary);">正常最小值</label>
+                            <input type="number" id="deviceMin" placeholder="0" class="sf-input w-full">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold mb-1.5" style="color:var(--text-secondary);">正常最大值</label>
+                            <input type="number" id="deviceMax" placeholder="100" class="sf-input w-full">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3 mt-3">
+                        <div>
+                            <label class="block text-xs font-bold mb-1.5" style="color:var(--text-secondary);">数据类型</label>
+                            <select id="deviceDataType" onchange="toggleStepInput()" class="sf-input w-full">
+                                <option value="float">浮点数 (float)</option>
+                                <option value="int32">整数 (int32)</option>
+                                <option value="double">双精度 (double)</option>
+                            </select>
+                        </div>
+                        <div id="stepFieldWrap">
+                            <label class="block text-xs font-bold mb-1.5" style="color:var(--text-secondary);">精度/步长</label>
+                            <input type="number" id="deviceStep" placeholder="0.1" step="0.01" class="sf-input w-full">
+                        </div>
+                    </div>
+                </div>
+                <div id="controlFields" class="hidden">
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold mb-1.5" style="color:var(--text-secondary);">数据类型</label>
+                            <select id="controlDataType" class="sf-input w-full">
+                                <option value="bool">布尔 (开关)</option>
+                                <option value="int32">整数</option>
+                                <option value="float">浮点数</option>
+                                <option value="string">字符串</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold mb-1.5" style="color:var(--text-secondary);">步长</label>
+                            <input type="number" id="controlStep" placeholder="1" step="0.1" class="sf-input w-full">
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="flex gap-3 p-6 pt-0">
+                <button id="deleteDeviceBtn" onclick="deleteCurrentDevice()" class="sf-btn sf-btn-danger" style="padding:9px 16px;">
+                    <i class="fas fa-trash-alt text-xs"></i> 删除
+                </button>
+                <div class="flex-1"></div>
+                <button onclick="closeDeviceModal()" class="sf-btn sf-btn-ghost" style="padding:9px 16px;">取消</button>
+                <button onclick="saveDeviceModal()" class="sf-btn sf-btn-primary" style="padding:9px 20px;">保存</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- OneNet Config Modal -->
+    <div id="onenetModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] hidden items-center justify-center px-4 opacity-0 transition-opacity duration-200">
+        <div class="sf-modal-content relative w-full max-w-md transform scale-95 transition-transform duration-200">
+            <div class="flex items-center justify-between p-6 pb-4" style="border-bottom:1px solid var(--border-color);">
+                <h3 class="text-base font-bold" style="color:var(--text-primary);">OneNet 平台配置</h3>
+                <button onclick="closeOneNetConfigModal()" class="w-8 h-8 flex items-center justify-center rounded-lg transition-colors" style="color:var(--text-muted);" onmouseover="this.style.background='rgba(59,130,246,0.1)'" onmouseout="this.style.background='transparent'">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="p-6 space-y-4">
+                <div>
+                    <label class="block text-xs font-bold mb-1.5" style="color:var(--text-secondary);">产品 ID (Product ID)</label>
+                    <input type="text" id="onenetProductId" placeholder="请输入产品ID" class="sf-input w-full">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold mb-1.5" style="color:var(--text-secondary);">设备名称 (Device Name)</label>
+                    <input type="text" id="onenetDeviceName" placeholder="请输入设备名称" class="sf-input w-full">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold mb-1.5" style="color:var(--text-secondary);">API Token</label>
+                    <input type="password" id="onenetToken" placeholder="请输入Token" class="sf-input w-full">
+                </div>
+                <div class="p-3 rounded-xl text-xs leading-relaxed" style="background:rgba(59,130,246,0.06);border:1px solid rgba(59,130,246,0.15);color:var(--text-muted);">
+                    <i class="fas fa-info-circle mr-1" style="color:#60a5fa;"></i>
+                    配置信息保存在本地浏览器，不会上传至任何服务器。
+                </div>
+            </div>
+            <div class="flex gap-3 p-6 pt-0">
+                <button onclick="closeOneNetConfigModal()" class="sf-btn sf-btn-ghost flex-1 justify-center py-2.5">取消</button>
+                <button onclick="saveOneNetConfigModal()" class="sf-btn sf-btn-primary flex-1 justify-center py-2.5">保存配置</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirm Modal -->
+    <div id="confirmModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] hidden items-center justify-center px-6 opacity-0 transition-opacity duration-200">
+        <div class="sf-modal-content relative p-6 w-full max-w-sm transform scale-95 transition-transform duration-200">
+            <h3 id="confirmTitle" class="text-base font-bold mb-2" style="color:var(--text-primary);">确认操作</h3>
+            <p id="confirmMsg" class="text-sm mb-6 leading-relaxed" style="color:var(--text-secondary);"></p>
+            <div class="flex gap-3">
+                <button onclick="closeConfirmModal()" class="sf-btn sf-btn-ghost flex-1 justify-center py-2.5">取消</button>
+                <button id="confirmOkBtn" class="sf-btn sf-btn-danger flex-1 justify-center py-2.5">确认</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 px-8 py-3 rounded-full text-sm font-bold shadow-lg z-[110] transition-all duration-300 opacity-0 -translate-y-5 pointer-events-none"
+         style="background:rgba(13,22,40,0.95);border:1px solid rgba(56,139,253,0.3);color:#e2eaf8;box-shadow:0 0 20px rgba(59,130,246,0.2);"></div>
+
+    <script>
+        const ICONS = [
+            'fa-thermometer-half','fa-tint','fa-wind','fa-sun','fa-bolt','fa-fire',
+            'fa-snowflake','fa-cloud','fa-eye','fa-volume-up','fa-wifi','fa-microchip',
+            'fa-leaf','fa-flask','fa-radiation','fa-heartbeat','fa-water','fa-fan',
+            'fa-lightbulb','fa-plug','fa-lock','fa-door-open','fa-car','fa-bell',
+            'fa-sliders-h','fa-toggle-on','fa-power-off','fa-cog','fa-wrench','fa-tools',
+            'fa-satellite-dish','fa-broadcast-tower','fa-signal','fa-chart-line','fa-database'
+        ];
+        const COLORS = ['orange','blue','cyan','teal','green','yellow','red','purple','pink','slate'];
+
+        let selectedIcon = ICONS[0];
+        let selectedColor = 'blue';
+        let editingId = null;
+        let confirmCallback = null;
+        let toastTimeout;
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.classList.remove('opacity-0', '-translate-y-5');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => t.classList.add('opacity-0', '-translate-y-5'), 2500);
+        }
+
+        function showModal(id) {
+            const m = document.getElementById(id);
+            m.classList.remove('hidden');
+            m.classList.add('flex');
+            setTimeout(() => {
+                m.classList.remove('opacity-0');
+                const inner = m.querySelector('.sf-modal-content');
+                if (inner) inner.classList.remove('scale-95');
+            }, 10);
+        }
+
+        function hideModal(id) {
+            const m = document.getElementById(id);
+            m.classList.add('opacity-0');
+            const inner = m.querySelector('.sf-modal-content');
+            if (inner) inner.classList.add('scale-95');
+            setTimeout(() => { m.classList.remove('flex'); m.classList.add('hidden'); }, 200);
+        }
+
+        function showConfirm(title, msg, cb) {
+            document.getElementById('confirmTitle').textContent = title;
+            document.getElementById('confirmMsg').textContent = msg;
+            confirmCallback = cb;
+            showModal('confirmModal');
+        }
+
+        function closeConfirmModal() { hideModal('confirmModal'); }
+
+        document.getElementById('confirmOkBtn').addEventListener('click', () => {
+            closeConfirmModal();
+            if (confirmCallback) { confirmCallback(); confirmCallback = null; }
+        });
+
+        function renderIconPicker() {
+            const el = document.getElementById('iconPicker');
+            el.innerHTML = ICONS.map(ic => `
+                <button type="button" onclick="selectIcon('${ic}')" title="${ic}"
+                    class="w-9 h-9 rounded-lg flex items-center justify-center text-sm transition-all"
+                    id="icon-btn-${ic.replace(/[^a-z0-9]/g,'-')}"
+                    style="background:${selectedIcon===ic?'rgba(59,130,246,0.25)':'rgba(255,255,255,0.04)'};
+                           border:1px solid ${selectedIcon===ic?'rgba(59,130,246,0.6)':'rgba(255,255,255,0.06)'};
+                           color:${selectedIcon===ic?'#60a5fa':'var(--text-muted)'};">
+                    <i class="fas ${ic}"></i>
+                </button>`).join('');
+        }
+
+        function selectIcon(ic) {
+            selectedIcon = ic;
+            renderIconPicker();
+        }
+
+        function renderColorPicker() {
+            const el = document.getElementById('colorPicker');
+            el.innerHTML = COLORS.map(c => {
+                const hex = getColorStyle(c).iconColor;
+                return `
+                <button type="button" onclick="selectColor('${c}')"
+                    class="w-7 h-7 rounded-full transition-all"
+                    style="background:${hex};
+                           box-shadow:${selectedColor===c?`0 0 0 3px rgba(255,255,255,0.15), 0 0 0 2px ${hex}`:'none'};
+                           transform:${selectedColor===c?'scale(1.2)':'scale(1)'};">
+                </button>`;
+            }).join('');
+        }
+
+        function selectColor(c) {
+            selectedColor = c;
+            renderColorPicker();
+        }
+
+        function loadSettings() {
+            const model = getDataModel();
+            renderDeviceList(model);
+            const title = localStorage.getItem('iot_dashboard_title') || '';
+            document.getElementById('dashboardTitleInput').value = title;
+            const cfg = localStorage.getItem('iot_onenet_config');
+            if (cfg) {
+                try {
+                    const p = JSON.parse(cfg);
+                    if (p.productId && p.deviceName) {
+                        document.getElementById('onenetStatusText').textContent = `已配置：${p.productId} / ${p.deviceName}`;
+                        document.getElementById('onenetStatusText').style.color = '#34d399';
+                    }
+                } catch(e) {}
+            }
+        }
+
+        function renderDeviceList(model) {
+            const el = document.getElementById('deviceList');
+            const all = [
+                ...model.sensors.map(s => ({...s, _kind:'sensor'})),
+                ...model.controls.map(c => ({...c, _kind:'control'}))
+            ];
+            if (all.length === 0) {
+                el.innerHTML = `<div class="px-6 py-10 text-center text-sm" style="color:var(--text-muted);">
+                    <i class="fas fa-inbox text-3xl opacity-20 mb-3 block"></i>暂无设备，点击上方按钮添加</div>`;
+                return;
+            }
+            el.innerHTML = all.map(item => `
+                <div class="settings-row" onclick="editDevice('${item.id}','${item._kind}')">
+                    <div class="flex items-center gap-3">
+                        <div class="settings-icon" style="background:rgba(${item._kind==='sensor'?'59,130,246':'52,211,153'},0.15);color:${item._kind==='sensor'?'#60a5fa':'#34d399'};">
+                            <i class="fas ${item.icon}"></i>
+                        </div>
+                        <div>
+                            <div class="font-bold text-sm" style="color:var(--text-primary);">${item.name}</div>
+                            <div class="text-xs mt-0.5" style="color:var(--text-muted);">
+                                ${item._kind==='sensor'?`传感器 · ${item.unit||''} · ${item.cloudKey}`:`控制器 · ${item.cloudKey}`}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs px-2 py-0.5 rounded-full" style="background:rgba(${item._kind==='sensor'?'59,130,246':'52,211,153'},0.1);color:${item._kind==='sensor'?'#60a5fa':'#34d399'};">
+                            ${item._kind==='sensor'?'传感器':'控制器'}
+                        </span>
+                        <i class="fas fa-chevron-right text-xs" style="color:var(--text-muted);"></i>
+                    </div>
+                </div>`).join('');
+        }
+
+        function openDeviceModal(kind) {
+            editingId = null;
+            selectedIcon = ICONS[0];
+            selectedColor = 'blue';
+            document.getElementById('deviceModalTitle').textContent = kind === 'sensor' ? '添加传感器' : '添加控制器';
+            document.getElementById('editDeviceId').value = '';
+            document.getElementById('editDeviceKind').value = kind;
+            document.getElementById('deviceName').value = '';
+            document.getElementById('deviceCloudKey').value = '';
+            document.getElementById('deviceUnit').value = '';
+            document.getElementById('deviceMin').value = '';
+            document.getElementById('deviceMax').value = '';
+            document.getElementById('deviceStep').value = '';
+            document.getElementById('deviceDataType').value = 'float';
+            document.getElementById('controlDataType').value = 'bool';
+            document.getElementById('controlStep').value = '';
+            document.getElementById('sensorFields').classList.toggle('hidden', kind !== 'sensor');
+            document.getElementById('controlFields').classList.toggle('hidden', kind !== 'control');
+            document.getElementById('deleteDeviceBtn').classList.add('hidden');
+            renderIconPicker();
+            renderColorPicker();
+            showModal('deviceModal');
+        }
+
+        function editDevice(id, kind) {
+            const model = getDataModel();
+            const list = kind === 'sensor' ? model.sensors : model.controls;
+            const item = list.find(x => x.id === id);
+            if (!item) return;
+            editingId = id;
+            selectedIcon = item.icon || ICONS[0];
+            selectedColor = item.color || 'blue';
+            document.getElementById('deviceModalTitle').textContent = kind === 'sensor' ? '编辑传感器' : '编辑控制器';
+            document.getElementById('editDeviceId').value = id;
+            document.getElementById('editDeviceKind').value = kind;
+            document.getElementById('deviceName').value = item.name || '';
+            document.getElementById('deviceCloudKey').value = item.cloudKey || '';
+            document.getElementById('sensorFields').classList.toggle('hidden', kind !== 'sensor');
+            document.getElementById('controlFields').classList.toggle('hidden', kind !== 'control');
+            if (kind === 'sensor') {
+                document.getElementById('deviceUnit').value = item.unit || '';
+                document.getElementById('deviceMin').value = item.min !== undefined ? item.min : '';
+                document.getElementById('deviceMax').value = item.max !== undefined ? item.max : '';
+                document.getElementById('deviceDataType').value = item.dataType || 'float';
+                document.getElementById('deviceStep').value = item.step !== undefined ? item.step : '';
+                toggleStepInput();
+            } else {
+                document.getElementById('controlDataType').value = item.dataType || 'bool';
+                document.getElementById('controlStep').value = item.step !== undefined ? item.step : '';
+            }
+            document.getElementById('deleteDeviceBtn').classList.remove('hidden');
+            renderIconPicker();
+            renderColorPicker();
+            showModal('deviceModal');
+        }
+
+        function toggleStepInput() {
+            const dt = document.getElementById('deviceDataType').value;
+            document.getElementById('stepFieldWrap').style.opacity = dt === 'int32' ? '0.4' : '1';
+        }
+
+        function saveDeviceModal() {
+            const kind = document.getElementById('editDeviceKind').value;
+            const name = document.getElementById('deviceName').value.trim();
+            const cloudKey = document.getElementById('deviceCloudKey').value.trim();
+            if (!name || !cloudKey) { showToast('名称和云端Key不能为空'); return; }
+
+            const model = getDataModel();
+            const id = editingId || cloudKey;
+
+            if (kind === 'sensor') {
+                const min = parseFloat(document.getElementById('deviceMin').value) || 0;
+                const max = parseFloat(document.getElementById('deviceMax').value) || 100;
+                const dataType = document.getElementById('deviceDataType').value;
+                const step = parseFloat(document.getElementById('deviceStep').value) || (dataType === 'int32' ? 1 : 0.1);
+                const newItem = { id, name, cloudKey, icon: selectedIcon, color: selectedColor,
+                    unit: document.getElementById('deviceUnit').value.trim(), min, max, dataType, step };
+                const idx = model.sensors.findIndex(s => s.id === id);
+                if (idx >= 0) model.sensors[idx] = newItem; else model.sensors.push(newItem);
+            } else {
+                const dataType = document.getElementById('controlDataType').value;
+                const step = parseFloat(document.getElementById('controlStep').value) || 1;
+                const newItem = { id, name, cloudKey, icon: selectedIcon, color: selectedColor, dataType, step };
+                const idx = model.controls.findIndex(c => c.id === id);
+                if (idx >= 0) model.controls[idx] = newItem; else model.controls.push(newItem);
+            }
+
+            localStorage.setItem('iot_data_model', JSON.stringify(model));
+            closeDeviceModal();
+            renderDeviceList(model);
+            showToast('保存成功');
+        }
+
+        function deleteCurrentDevice() {
+            const kind = document.getElementById('editDeviceKind').value;
+            const id = document.getElementById('editDeviceId').value;
+            if (!id) return;
+            showConfirm('删除设备', `确定要删除该${kind === 'sensor' ? '传感器' : '控制器'}吗？`, () => {
+                const model = getDataModel();
+                if (kind === 'sensor') model.sensors = model.sensors.filter(s => s.id !== id);
+                else model.controls = model.controls.filter(c => c.id !== id);
+                localStorage.setItem('iot_data_model', JSON.stringify(model));
+                closeDeviceModal();
+                renderDeviceList(model);
+                showToast('已删除');
+            });
+        }
+
+        function closeDeviceModal() { hideModal('deviceModal'); }
+
+        function openOneNetConfigModal() {
+            const cfg = localStorage.getItem('iot_onenet_config');
+            if (cfg) {
+                try {
+                    const p = JSON.parse(cfg);
+                    document.getElementById('onenetProductId').value = p.productId || '';
+                    document.getElementById('onenetDeviceName').value = p.deviceName || '';
+                    document.getElementById('onenetToken').value = p.token || '';
+                } catch(e) {}
+            } else {
+                document.getElementById('onenetProductId').value = '';
+                document.getElementById('onenetDeviceName').value = '';
+                document.getElementById('onenetToken').value = '';
+            }
+            showModal('onenetModal');
+        }
+
+        function closeOneNetConfigModal() { hideModal('onenetModal'); }
+
+        function saveOneNetConfigModal() {
+            const productId = document.getElementById('onenetProductId').value.trim();
+            const deviceName = document.getElementById('onenetDeviceName').value.trim();
+            const token = document.getElementById('onenetToken').value.trim();
+            if (!productId || !deviceName || !token) { showToast('请填写完整配置信息'); return; }
+            localStorage.setItem('iot_onenet_config', JSON.stringify({ productId, deviceName, token }));
+            document.getElementById('onenetStatusText').textContent = `已配置：${productId} / ${deviceName}`;
+            document.getElementById('onenetStatusText').style.color = '#34d399';
+            closeOneNetConfigModal();
+            showToast('OneNet 配置已保存');
+        }
+
+        function saveDashboardTitle() {
+            const val = document.getElementById('dashboardTitleInput').value.trim();
+            localStorage.setItem('iot_dashboard_title', val);
+            showToast('系统名称已保存');
+        }
+
+        function clearCache() {
+            showConfirm('恢复默认/清除缓存', '将清除所有本地数据（数据模型、历史记录、报警等），此操作无法恢复。', () => {
+                ['iot_data_model','iot_history_data','iot_alerts','iot_alarm_states',
+                 'iot_latest_data','iot_operation_logs','iot_onenet_config','iot_dashboard_title'].forEach(k => localStorage.removeItem(k));
+                showToast('已恢复默认设置');
+                setTimeout(() => window.location.reload(), 800);
+            });
+        }
+
+        function logout() {
+            showConfirm('退出登录', '确定要退出登录吗？', () => {
+                localStorage.removeItem('iot_logged_in');
+                window.location.href = 'login.html';
+            });
+        }
+        // logout() above overrides config.js version to add confirm dialog
+
+        loadSettings();
+    </script>
+    <script>if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
+</body>
+</html>

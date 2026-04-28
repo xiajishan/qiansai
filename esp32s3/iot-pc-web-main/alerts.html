@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>IoT Platform - 报警记录</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="stylesheet" href="css/theme.css">
+    <script src="js/config.js"></script>
+    <script>requireLogin();</script>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0d1628">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="apple-touch-icon" href="icons/icon.svg">
+</head>
+<body class="flex h-screen overflow-hidden">
+
+    <!-- PC Sidebar -->
+    <aside class="sf-sidebar">
+        <div class="sf-logo">
+            <div class="sf-logo-icon"><i class="fas fa-network-wired"></i></div>
+            <span class="sf-logo-text">IoT <span>Platform</span></span>
+        </div>
+        <nav class="sf-nav">
+            <a href="index.html" class="sf-nav-item"><i class="fas fa-home"></i> 首页</a>
+            <a href="monitoring.html" class="sf-nav-item"><i class="fas fa-chart-bar"></i> 监测</a>
+            <a href="control.html" class="sf-nav-item"><i class="fas fa-sliders-h"></i> 控制</a>
+            <a href="history.html" class="sf-nav-item"><i class="fas fa-chart-line"></i> 历史</a>
+            <a href="alerts.html" class="sf-nav-item active"><i class="fas fa-bell"></i> 报警</a>
+            <a href="settings.html" class="sf-nav-item"><i class="fas fa-cog"></i> 设置</a>
+        </nav>
+        <div class="sf-sidebar-footer">© 2026 IoT Platform</div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="flex-1 flex flex-col h-screen overflow-y-auto w-full sf-grid-bg">
+
+        <!-- Header -->
+        <header class="sf-header">
+            <span class="sf-header-title">报警记录</span>
+            <div class="flex items-center gap-3">
+                <button onclick="markAllAsRead()" class="sf-btn sf-btn-primary">
+                    <i class="fas fa-check-double text-xs"></i> 一键已读
+                </button>
+                <button onclick="clearAllAlerts()" class="sf-btn sf-btn-danger">
+                    <i class="fas fa-trash-alt text-xs"></i> 清空记录
+                </button>
+                <div style="width:32px;height:32px;border-radius:50%;background:rgba(59,130,246,0.15);border:1px solid rgba(59,130,246,0.3);display:flex;align-items:center;justify-content:center;color:#60a5fa;">
+                    <i class="fas fa-user-shield text-sm"></i>
+                </div>
+            </div>
+        </header>
+
+        <!-- Status Tabs -->
+        <div class="px-6 pt-4 flex gap-1 flex-shrink-0" style="border-bottom:1px solid var(--border-color);background:var(--bg-surface);">
+            <button data-filter="all" class="tab-btn pb-3 px-4 text-sm font-bold border-b-2 border-blue-500 transition" style="color:#60a5fa;background:transparent;border-left:none;border-right:none;border-top:none;">全部</button>
+            <button data-filter="unread" class="tab-btn pb-3 px-4 text-sm font-bold border-b-2 border-transparent transition" style="color:var(--text-muted);background:transparent;border-left:none;border-right:none;border-top:none;">未读</button>
+            <button data-filter="read" class="tab-btn pb-3 px-4 text-sm font-bold border-b-2 border-transparent transition" style="color:var(--text-muted);background:transparent;border-left:none;border-right:none;border-top:none;">已处理</button>
+        </div>
+
+        <main class="p-6 flex-1 flex flex-col min-h-0 sf-main-content">
+            <div class="sf-card flex-1 flex flex-col overflow-hidden">
+                <div class="overflow-auto flex-1">
+                    <table class="sf-table" style="min-width:700px;">
+                        <thead>
+                            <tr>
+                                <th>状态</th>
+                                <th>报警时间</th>
+                                <th>报警内容</th>
+                                <th>当前值</th>
+                                <th>阈值</th>
+                                <th class="text-right">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="alertsList"></tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Mobile Bottom Nav -->
+    <nav class="sf-bottom-nav">
+        <div class="sf-bottom-nav-inner">
+            <a href="index.html" class="sf-bottom-nav-item"><i class="fas fa-home"></i><span>首页</span></a>
+            <a href="monitoring.html" class="sf-bottom-nav-item"><i class="fas fa-chart-bar"></i><span>监测</span></a>
+            <a href="control.html" class="sf-bottom-nav-item"><i class="fas fa-sliders-h"></i><span>控制</span></a>
+            <a href="history.html" class="sf-bottom-nav-item"><i class="fas fa-chart-line"></i><span>历史</span></a>
+            <a href="alerts.html" class="sf-bottom-nav-item active"><i class="fas fa-bell"></i><span>报警</span></a>
+        </div>
+    </nav>
+
+    <!-- Confirm Modal -->
+    <div id="confirmModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] hidden items-center justify-center px-6 opacity-0 transition-opacity duration-200">
+        <div class="sf-modal-content relative p-6 w-full max-w-md transform scale-95 transition-transform duration-200">
+            <h3 class="text-base font-bold mb-2" style="color:var(--text-primary);">清空报警记录</h3>
+            <p class="text-sm mb-6 leading-relaxed" style="color:var(--text-secondary);">确定要清空所有报警记录吗？此操作无法恢复。</p>
+            <div class="flex gap-3">
+                <button onclick="closeConfirmModal()" class="sf-btn sf-btn-ghost flex-1 justify-center py-2.5">取消</button>
+                <button onclick="executeClearAll()" class="sf-btn sf-btn-danger flex-1 justify-center py-2.5">确认清空</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 px-8 py-3 rounded-full text-sm font-bold shadow-lg z-[110] transition-all duration-300 opacity-0 -translate-y-5 pointer-events-none"
+         style="background:rgba(13,22,40,0.95);border:1px solid rgba(56,139,253,0.3);color:#e2eaf8;box-shadow:0 0 20px rgba(59,130,246,0.2);"></div>
+
+    <script>
+        let alertsData = JSON.parse(localStorage.getItem('iot_alerts') || '[]');
+        const currentModel = typeof getDataModel === 'function' ? getDataModel() : { sensors: [] };
+        let currentFilter = 'all';
+
+        const alertsList = document.getElementById('alertsList');
+        const tabBtns = document.querySelectorAll('.tab-btn');
+
+        function renderAlerts() {
+            const filtered = alertsData.filter(item => currentFilter === 'all' || item.status === currentFilter);
+
+            if (filtered.length === 0) {
+                alertsList.innerHTML = `
+                <tr><td colspan="6" class="px-6 py-20 text-center">
+                    <div class="flex flex-col items-center gap-3" style="color:var(--text-muted);">
+                        <i class="fas fa-bell-slash text-4xl opacity-20"></i>
+                        <span class="text-sm font-medium">暂无报警记录</span>
+                        ${currentFilter !== 'read' ? `<button onclick="switchToReadTab()" class="text-sm" style="color:#60a5fa;">查看历史报警记录</button>` : ''}
+                    </div>
+                </td></tr>`;
+                return;
+            }
+
+            alertsList.innerHTML = filtered.map(alert => {
+                const sensorCfg = currentModel.sensors.find(s => s.id === alert.type) || {};
+                const decimals = typeof getDecimals === 'function' ? getDecimals(sensorCfg.dataType, sensorCfg.step) : 1;
+                const displayVal = parseFloat(alert.currentValue).toFixed(decimals);
+                const displayThresh = parseFloat(alert.threshold).toFixed(decimals);
+                const isUnread = alert.status === 'unread';
+
+                return `
+                <tr>
+                    <td>
+                        <div class="flex items-center gap-2">
+                            <span class="sf-status-dot ${isUnread ? 'offline' : 'connecting'}"></span>
+                            <span class="text-sm font-medium" style="color:var(--text-secondary);">${isUnread ? '未读' : '已处理'}</span>
+                        </div>
+                    </td>
+                    <td class="font-mono text-xs">${alert.time}</td>
+                    <td>
+                        <span class="font-bold text-sm" style="color:${isUnread ? 'var(--text-primary)' : 'var(--text-muted)'};">${alert.title}</span>
+                    </td>
+                    <td>
+                        <span class="font-bold text-sm" style="color:${isUnread ? '#f87171' : 'var(--text-muted)'};">${displayVal}</span>
+                        <span class="text-xs ml-1" style="color:var(--text-muted);">${alert.unit}</span>
+                    </td>
+                    <td>
+                        <span class="text-sm" style="color:var(--text-secondary);">${displayThresh}</span>
+                        <span class="text-xs ml-1" style="color:var(--text-muted);">${alert.unit}</span>
+                    </td>
+                    <td class="text-right">
+                        ${isUnread ? `
+                            <button onclick="ignoreAlert(${alert.id})" class="sf-btn sf-btn-ghost mr-2" style="padding:4px 10px;font-size:12px;">忽略</button>
+                            <button onclick="viewDetail('${alert.type}')" class="sf-btn sf-btn-primary" style="padding:4px 10px;font-size:12px;">查看详情</button>
+                        ` : `<span class="text-xs" style="color:var(--text-muted);">无操作</span>`}
+                    </td>
+                </tr>`;
+            }).join('');
+        }
+
+        function switchToReadTab() {
+            document.querySelector('[data-filter="read"]').click();
+        }
+
+        function markAllAsRead() {
+            alertsData.forEach(a => a.status = 'read');
+            localStorage.setItem('iot_alerts', JSON.stringify(alertsData));
+            renderAlerts();
+            showToast('已将所有报警标记为已处理');
+        }
+
+        function clearAllAlerts() {
+            if (alertsData.length === 0) { showToast('暂无报警记录可清空'); return; }
+            const modal = document.getElementById('confirmModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            setTimeout(() => {
+                modal.classList.remove('opacity-0');
+                modal.querySelector('.sf-modal-content').classList.remove('scale-95');
+            }, 10);
+        }
+
+        function closeConfirmModal() {
+            const modal = document.getElementById('confirmModal');
+            modal.classList.add('opacity-0');
+            modal.querySelector('.sf-modal-content').classList.add('scale-95');
+            setTimeout(() => { modal.classList.remove('flex'); modal.classList.add('hidden'); }, 200);
+        }
+
+        function executeClearAll() {
+            closeConfirmModal();
+            alertsData = [];
+            localStorage.removeItem('iot_alerts');
+            localStorage.removeItem('iot_alarm_states');
+            localStorage.removeItem('iot_latest_data');
+            renderAlerts();
+            setTimeout(() => showToast('已清空所有报警记录！'), 200);
+        }
+
+        let toastTimeout;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.remove('opacity-0', '-translate-y-5');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => toast.classList.add('opacity-0', '-translate-y-5'), 2500);
+        }
+
+        function ignoreAlert(id) {
+            const alert = alertsData.find(a => a.id === id);
+            if (alert) {
+                alert.status = 'read';
+                localStorage.setItem('iot_alerts', JSON.stringify(alertsData));
+                renderAlerts();
+            }
+        }
+
+        function viewDetail(metricType) {
+            window.location.href = `history.html?metric=${metricType}`;
+        }
+
+        tabBtns.forEach(btn => {
+            btn.addEventListener('click', function() {
+                tabBtns.forEach(b => {
+                    b.style.color = 'var(--text-muted)';
+                    b.style.borderBottomColor = 'transparent';
+                });
+                this.style.color = '#60a5fa';
+                this.style.borderBottomColor = '#3b82f6';
+                currentFilter = this.dataset.filter;
+                renderAlerts();
+            });
+        });
+
+        renderAlerts();
+    </script>
+    <script>if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
+</body>
+</html>
