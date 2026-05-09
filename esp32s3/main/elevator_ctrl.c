@@ -1,4 +1,5 @@
 #include "elevator_ctrl.h"
+#include "espnow_sender.h"
 
 #include <stdlib.h>
 #include "driver/gpio.h"
@@ -69,6 +70,10 @@ esp_err_t elevator_ctrl_init(void)
 
 esp_err_t elevator_cmd_send(elevator_cmd_t cmd)
 {
+    if (!g_password_unlocked) {
+        ESP_LOGW(TAG, "elevator locked (password required), cmd %d ignored", cmd);
+        return ESP_FAIL;
+    }
     if (xQueueSend(s_cmd_queue, &cmd, 0) != pdTRUE) {
         ESP_LOGW(TAG, "elevator queue full, drop cmd %d", cmd);
         return ESP_FAIL;

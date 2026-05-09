@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(mkdir -p \"d:/ESP32/ESP32S3-main/mimiclaw-main/main/password\")"
+    ],
+    "additionalDirectories": [
+      "d:\\ESP32\\ESP32S3-main\\mimiclaw-main\\main"
+    ]
+  }
+}

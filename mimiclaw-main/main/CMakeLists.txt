@@ -29,6 +29,7 @@ idf_component_register(
         "elevator/elevator_ctrl.c"
         "fan/fan_ctrl.c"
         "espnow_recv.c"
+        "password/password_ctrl.c"
     INCLUDE_DIRS
         "."
     REQUIRES

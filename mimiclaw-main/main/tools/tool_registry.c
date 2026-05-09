@@ -9,6 +9,7 @@
 #include "elevator/elevator_ctrl.h"
 #include "espnow_recv.h"
 #include "fan/fan_ctrl.h"
+#include "password/password_ctrl.h"
 
 #include <string.h>
 #include "esp_log.h"
@@ -80,6 +81,48 @@ static esp_err_t tool_elevator_control_execute(const char *input_json, char *out
     }
 
     esp_err_t ret = elevator_go_to_floor((uint8_t)target_floor, output, output_size);
+
+    cJSON_Delete(root);
+    return ret;
+}
+
+static esp_err_t tool_password_unlock_execute(const char *input_json, char *output, size_t output_size)
+{
+    cJSON *root = cJSON_Parse(input_json);
+    if (!root) {
+        snprintf(output, output_size, "Error: invalid JSON input");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    cJSON *password = cJSON_GetObjectItem(root, "password");
+    if (!cJSON_IsString(password)) {
+        cJSON_Delete(root);
+        snprintf(output, output_size, "Error: missing 'password' parameter");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    esp_err_t ret = password_send_unlock(password->valuestring, output, output_size);
+
+    cJSON_Delete(root);
+    return ret;
+}
+
+static esp_err_t tool_password_change_execute(const char *input_json, char *output, size_t output_size)
+{
+    cJSON *root = cJSON_Parse(input_json);
+    if (!root) {
+        snprintf(output, output_size, "Error: invalid JSON input");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    cJSON *new_password = cJSON_GetObjectItem(root, "new_password");
+    if (!cJSON_IsString(new_password)) {
+        cJSON_Delete(root);
+        snprintf(output, output_size, "Error: missing 'new_password' parameter");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    esp_err_t ret = password_send_change(new_password->valuestring, output, output_size);
 
     cJSON_Delete(root);
     return ret;
@@ -329,6 +372,36 @@ esp_err_t tool_registry_init(void)
         .execute = tool_elevator_control_execute,
     };
     register_tool(&ec);
+
+    /* Register password_unlock */
+    password_ctrl_init();
+
+    mimi_tool_t pu = {
+        .name = "password_unlock",
+        .description = "发送密码解锁电梯。当用户说'解锁电梯，密码：888'、'密码888'、'解锁电梯，密码888'等指令时，提取密码数字并调用此工具。",
+        .input_schema_json =
+            "{\"type\":\"object\","
+            "\"properties\":{"
+            "\"password\":{\"type\":\"string\",\"description\":\"密码数字，例如用户说密码888则password='888'\"}"
+            "},"
+            "\"required\":[\"password\"]}",
+        .execute = tool_password_unlock_execute,
+    };
+    register_tool(&pu);
+
+    /* Register password_change */
+    mimi_tool_t pc = {
+        .name = "password_change",
+        .description = "修改电梯密码。当用户说'修改密码，密码修改为999'、'密码修改为888'等指令时，提取新密码数字并调用此工具。",
+        .input_schema_json =
+            "{\"type\":\"object\","
+            "\"properties\":{"
+            "\"new_password\":{\"type\":\"string\",\"description\":\"新密码数字，例如用户说密码修改为999则new_password='999'\"}"
+            "},"
+            "\"required\":[\"new_password\"]}",
+        .execute = tool_password_change_execute,
+    };
+    register_tool(&pc);
 
     build_tools_json();
 

@@ -1,7 +1,7 @@
 {
     "version":            "1.1",
     "project_name":       "01_led",
-    "project_version":    "6696246-dirty",
+    "project_version":    "282c44d-dirty",
     "project_path":       "D:/ESP32/ESP32S3-main/esp32s3",
     "idf_path":           "D:/Espressif/frameworks/esp-idf-v5.3.1",
     "build_dir":          "D:/ESP32/ESP32S3-main/esp32s3/build",

@@ -18,6 +18,7 @@ typedef enum {
 
 static volatile danger_state_t s_state = STATE_SAFE;
 static SemaphoreHandle_t s_state_mutex = NULL;
+static char s_password_chat_id[96] = {0};
 
 static void recv_cb(const esp_now_recv_info_t *info, const uint8_t *data, int len)
 {
@@ -69,6 +70,30 @@ static void recv_cb(const esp_now_recv_info_t *info, const uint8_t *data, int le
             }
             xSemaphoreGive(s_state_mutex);
         }
+    } else if (data[0] == 'y') {
+        /* Password verification: correct */
+        if (s_password_chat_id[0] != '\0') {
+            mimi_msg_t reply = {0};
+            strncpy(reply.channel, MIMI_CHAN_FEISHU, sizeof(reply.channel) - 1);
+            strncpy(reply.chat_id, s_password_chat_id, sizeof(reply.chat_id) - 1);
+            reply.content = strdup(ESPNOW_FEISHU_PASSWORD_OK_MSG);
+            if (reply.content) {
+                message_bus_push_outbound(&reply);
+                ESP_LOGI(TAG, "Password correct — queued reply to %s", s_password_chat_id);
+            }
+        }
+    } else if (data[0] == 'n') {
+        /* Password verification: incorrect */
+        if (s_password_chat_id[0] != '\0') {
+            mimi_msg_t reply = {0};
+            strncpy(reply.channel, MIMI_CHAN_FEISHU, sizeof(reply.channel) - 1);
+            strncpy(reply.chat_id, s_password_chat_id, sizeof(reply.chat_id) - 1);
+            reply.content = strdup(ESPNOW_FEISHU_PASSWORD_FAIL_MSG);
+            if (reply.content) {
+                message_bus_push_outbound(&reply);
+                ESP_LOGI(TAG, "Password incorrect — queued reply to %s", s_password_chat_id);
+            }
+        }
     }
 }
 
@@ -80,6 +105,15 @@ bool espnow_is_danger(void)
         xSemaphoreGive(s_state_mutex);
     }
     return danger;
+}
+
+void espnow_set_password_reply_target(const char *chat_id)
+{
+    if (chat_id && chat_id[0] != '\0') {
+        strncpy(s_password_chat_id, chat_id, sizeof(s_password_chat_id) - 1);
+        s_password_chat_id[sizeof(s_password_chat_id) - 1] = '\0';
+        ESP_LOGI(TAG, "Password reply target set to: %s", s_password_chat_id);
+    }
 }
 
 esp_err_t espnow_recv_init(void)

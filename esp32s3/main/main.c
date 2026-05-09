@@ -18,7 +18,7 @@
 gpio_num_t g_fan_gpio_pin = FAN_GPIO_PIN;  /* Global for external access */
 
 /* mimiclaw MAC — 烧录前先用 idf.py monitor 查看 mimiclaw 启动日志里的 MAC 地址，填在这里 */
-static const uint8_t MIMICLAW_MAC[6] = {0xB4, 0x3A, 0x45, 0xA6, 0xB9, 0xD8};
+const uint8_t MIMICLAW_MAC[6] = {0xB4, 0x3A, 0x45, 0xA6, 0xB9, 0xD8};
 
 static const char *TAG = "bridge";
 

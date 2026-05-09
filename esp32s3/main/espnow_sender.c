@@ -16,8 +16,16 @@
 
 /* External fan GPIO pin (defined in main.c) */
 extern gpio_num_t g_fan_gpio_pin;
+extern const uint8_t MIMICLAW_MAC[6];
 
 #define TAG "espnow_sender"
+
+/* ---- password system ---- */
+#define DEFAULT_PASSWORD "888"
+
+bool g_password_unlocked = false;              /* true after correct password */
+static char s_password[PASSWORD_MAX_LEN + 1] = DEFAULT_PASSWORD;
+static int  s_password_len = 3;                /* strlen("888") */
 #define WIFI_SSID "jishan"
 #define WIFI_PASS "1231231230"
 #define WIFI_CONNECTED_BIT BIT0
@@ -56,13 +64,56 @@ static void send_cb(const uint8_t *mac, esp_now_send_status_t status)
 
 static void recv_cb(const esp_now_recv_info_t *info, const uint8_t *data, int len)
 {
-    // 打印原始数据，方便调试
     char buf[64] = {0};
     int copy_len = len < (int)(sizeof(buf) - 1) ? len : (int)(sizeof(buf) - 1);
     memcpy(buf, data, copy_len);
     ESP_LOGI(TAG, "ESP-NOW recv %d bytes from " MACSTR ": '%s'", len, MAC2STR(info->src_addr), buf);
 
-    /* Check for fan control commands first */
+    /* ---- password verification (when locked) ---- */
+    if (!g_password_unlocked) {
+        if (len == s_password_len && memcmp(data, s_password, len) == 0) {
+            g_password_unlocked = true;
+            gpio_set_level(PASSWORD_UNLOCK_PIN, 1);
+            ESP_LOGI(TAG, "[PASSWORD] correct, elevator unlocked");
+            espnow_sender_send((uint8_t *)MIMICLAW_MAC, (uint8_t *)"y", 1);
+            return;
+        }
+        /* When locked, only allow fan commands; elevator commands are blocked */
+        if (len == 5 && memcmp(data, "FunON", 5) == 0) {
+            gpio_set_level(g_fan_gpio_pin, 1);
+            ESP_LOGI(TAG, "[ESPNOW] fan ON (GPIO %d)", g_fan_gpio_pin);
+            return;
+        }
+        if (len == 6 && memcmp(data, "FunOff", 6) == 0) {
+            gpio_set_level(g_fan_gpio_pin, 0);
+            ESP_LOGI(TAG, "[ESPNOW] fan OFF (GPIO %d)", g_fan_gpio_pin);
+            return;
+        }
+        /* Message length matches password length but content wrong → wrong attempt */
+        if (len == s_password_len) {
+            ESP_LOGW(TAG, "[PASSWORD] wrong password");
+            espnow_sender_send((uint8_t *)MIMICLAW_MAC, (uint8_t *)"n", 1);
+            return;
+        }
+        ESP_LOGW(TAG, "[PASSWORD] elevator locked, command ignored");
+        return;
+    }
+
+    /* ---- password change (when unlocked): format "x<new_password>" ---- */
+    if (len >= 2 && data[0] == 'x') {
+        int new_len = len - 1;
+        if (new_len > PASSWORD_MAX_LEN) {
+            ESP_LOGW(TAG, "[PASSWORD] new password too long (max %d)", PASSWORD_MAX_LEN);
+            return;
+        }
+        memcpy(s_password, &data[1], new_len);
+        s_password[new_len] = '\0';
+        s_password_len = new_len;
+        ESP_LOGI(TAG, "[PASSWORD] changed to '%s'", s_password);
+        return;
+    }
+
+    /* ---- fan commands (always allowed when unlocked) ---- */
     if (len == 5 && memcmp(data, "FunON", 5) == 0) {
         gpio_set_level(g_fan_gpio_pin, 1);
         ESP_LOGI(TAG, "[ESPNOW] fan ON (GPIO %d)", g_fan_gpio_pin);
@@ -74,7 +125,7 @@ static void recv_cb(const esp_now_recv_info_t *info, const uint8_t *data, int le
         return;
     }
 
-    // 格式: "F:<floor_num>", 例如 "F:3"
+    /* ---- elevator floor command: "F:<floor>" ---- */
     if (len < 3) return;
     if (data[0] != 'F' || data[1] != ':') return;
 
@@ -90,6 +141,17 @@ static void recv_cb(const esp_now_recv_info_t *info, const uint8_t *data, int le
 
 esp_err_t espnow_sender_init(void)
 {
+    /* password status LED: LOW = locked, HIGH = unlocked */
+    gpio_config_t led_cfg = {
+        .pin_bit_mask = (1ULL << PASSWORD_UNLOCK_PIN),
+        .mode         = GPIO_MODE_OUTPUT,
+        .pull_up_en   = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type    = GPIO_INTR_DISABLE,
+    };
+    ESP_ERROR_CHECK(gpio_config(&led_cfg));
+    gpio_set_level(PASSWORD_UNLOCK_PIN, 0);   /* start locked */
+
     s_wifi_event_group = xEventGroupCreate();
 
     ESP_ERROR_CHECK(esp_netif_init());
