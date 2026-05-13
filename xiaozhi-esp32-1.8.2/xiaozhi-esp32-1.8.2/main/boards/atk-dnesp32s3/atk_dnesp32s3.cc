@@ -213,9 +213,6 @@ private:
 
     void InitializeUartMonitor() {
         static UartMonitor uart_monitor(ALERT_UART_NUM);
-        uart_monitor.SetBuzzerCallback([this](bool on) {
-            xl9555_->SetOutputState(3, on ? 0 : 1);
-        });
         uart_monitor.SetLedCallback([this](bool on) {
             if (on) {
                 ws2812b_->StartAlertBlink();
