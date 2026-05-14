@@ -11,6 +11,7 @@
 #include "onenet_mqtt.h"
 #include "dht11.h"
 #include "mq2.h"
+#include <stdio.h>
 #include <string.h>
 
 /* GPIO for fan control */
@@ -150,6 +151,34 @@ static void uart1_rx_task(void *arg)
                 }
             }
         }
+
+        /* Parse 3#CMD:xxx commands from other dev board */
+        char *cmd3 = strstr((char *)buf, "3#CMD:");
+        if (cmd3) {
+            cmd3 += 6;  /* skip "3#CMD:" */
+            if (strncmp(cmd3, "FLOOR=", 6) == 0) {
+                int floor = cmd3[6] - '0';
+                if (floor >= 1 && floor <= ELEVATOR_FLOORS) {
+                    if (g_elevator_locked) {
+                        ESP_LOGW(TAG, "[UART1] elevator locked, drop 3# floor %d", floor);
+                    } else {
+                        ESP_LOGI(TAG, "[UART1] 3#CMD elevator: floor %d", floor);
+                        elevator_cmd_send((elevator_cmd_t)floor);
+                    }
+                }
+            } else if (strncmp(cmd3, "ALARM", 5) == 0) {
+                ESP_LOGI(TAG, "[UART1] 3#CMD ALARM, send ATD");
+                uart_write_bytes(UART1_PORT, ATD_CMD, ATD_CMD_LEN);
+            } else if (strncmp(cmd3, "FAN=", 4) == 0) {
+                if (cmd3[4] == '1') {
+                    gpio_set_level(FAN_GPIO_PIN, 1);
+                    ESP_LOGI(TAG, "[UART1] 3#CMD fan ON");
+                } else if (cmd3[4] == '0') {
+                    gpio_set_level(FAN_GPIO_PIN, 0);
+                    ESP_LOGI(TAG, "[UART1] 3#CMD fan OFF");
+                }
+            }
+        }
     }
 }
 
@@ -199,6 +228,13 @@ static void dht11_read_task(void *arg)
             onenet_mqtt_update_temperature(temperature);
             onenet_mqtt_update_humidity(humidity);
 
+            // 发送温湿度到 P4 显示屏 (UART1)
+            char send_buf[48];
+            int len1 = snprintf(send_buf, sizeof(send_buf), "3#DATA:TEMP=%.1f\r\n", temperature);
+            uart_write_bytes(UART1_PORT, send_buf, len1);
+            int len2 = snprintf(send_buf, sizeof(send_buf), "3#DATA:HUM=%.1f\r\n", humidity);
+            uart_write_bytes(UART1_PORT, send_buf, len2);
+
             read_fail_count = 0;
         } else {
             read_fail_count++;
@@ -237,6 +273,11 @@ static void mq2_read_task(void *arg)
             // 更新烟雾 PPM 到 OneNet MQTT
             onenet_mqtt_update_smoke(mq2_data.ppm);
 
+            // 发送气体浓度到 P4 显示屏 (UART1)
+            char send_buf[32];
+            int len = snprintf(send_buf, sizeof(send_buf), "3#DATA:GAS=%d\r\n", (int)mq2_data.ppm);
+            uart_write_bytes(UART1_PORT, send_buf, len);
+
             read_fail_count = 0;
         } else {
             read_fail_count++;
@@ -252,6 +293,14 @@ static void mq2_read_task(void *arg)
         // MQ-2 读取间隔 2 秒
         vTaskDelay(pdMS_TO_TICKS(2000));
     }
+}
+
+static void on_elevator_floor_change(int floor)
+{
+    char buf[32];
+    int len = snprintf(buf, sizeof(buf), "3#DATA:FLOOR=%d\r\n", floor);
+    uart_write_bytes(UART1_PORT, buf, len);
+    ESP_LOGI(TAG, "[UART1] sent floor %d to P4", floor);
 }
 
 void app_main(void)
@@ -275,6 +324,7 @@ void app_main(void)
     uart_write_bytes(UART2_PORT, "READY\r\n", 7);
 
     ESP_ERROR_CHECK(elevator_ctrl_init());
+    elevator_set_floor_change_callback(on_elevator_floor_change);
     ESP_ERROR_CHECK(espnow_sender_init());
 
     /* I2C + PCA9685 init */

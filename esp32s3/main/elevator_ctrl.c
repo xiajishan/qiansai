@@ -10,7 +10,8 @@
 
 static const char *TAG = "elevator";
 static QueueHandle_t s_cmd_queue;
-static int s_current_floor = 1;  // 上电默认在1楼
+static int s_current_floor = 1;                  // 上电默认在1楼
+static elevator_floor_change_cb_t s_floor_cb;    // 楼层变化回调
 
 static void elevator_task(void *arg)
 {
@@ -45,6 +46,7 @@ static void elevator_task(void *arg)
 
         s_current_floor = target;
         ESP_LOGI(TAG, "arrived at floor %d", s_current_floor);
+        if (s_floor_cb) s_floor_cb(s_current_floor);
     }
 }
 
@@ -79,4 +81,14 @@ esp_err_t elevator_cmd_send(elevator_cmd_t cmd)
         return ESP_FAIL;
     }
     return ESP_OK;
+}
+
+int elevator_get_current_floor(void)
+{
+    return s_current_floor;
+}
+
+void elevator_set_floor_change_callback(elevator_floor_change_cb_t cb)
+{
+    s_floor_cb = cb;
 }

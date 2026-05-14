@@ -21,6 +21,10 @@ typedef enum {
 
 esp_err_t elevator_ctrl_init(void);
 esp_err_t elevator_cmd_send(elevator_cmd_t cmd);
+int elevator_get_current_floor(void);
+
+typedef void (*elevator_floor_change_cb_t)(int floor);
+void elevator_set_floor_change_callback(elevator_floor_change_cb_t cb);
 
 #ifdef __cplusplus
 }
