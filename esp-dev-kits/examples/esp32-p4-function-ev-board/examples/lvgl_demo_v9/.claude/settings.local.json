@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:components.espressif.com)",
+      "Bash(awk '{print $5, $1, $2}')",
+      "Bash(awk '/^sram_low/{found=1} found && /^\\\\.dram0/{print; exit}' \"d:/ESP32/ESP32S3-main/esp-dev-kits/examples/esp32-p4-function-ev-board/examples/lvgl_demo_v9/build/lvgl_demo_v9.map\")",
+      "Bash(awk 'BEGIN{max=0} {size=strtonum\\(\"0x\"$3\\); addr=strtonum\\(\"0x\"$2\\); if\\(addr>=0x4ff00000 && addr<0x4ff2cbd0 && size>0\\) {name=$1; if\\(size>1000\\)printf \"%s addr=%s size=%d\\\\n\", name, $2, size}}')",
+      "Bash(sort -t'=' -k3 -rn)"
+    ]
+  }
+}
