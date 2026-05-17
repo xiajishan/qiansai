@@ -1,0 +1,35 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(where idf.py)",
+      "Bash(dir /b \"C:\\\\Users\\\\23289\\\\esp\")",
+      "Bash(dir /b \"C:\\\\esp-idf\")",
+      "Bash(dir /b \"C:\\\\Users\\\\23289\\\\esp-idf\")",
+      "Read(//c/Users/23289/esp/**)",
+      "Bash(dir /b \"C:\\\\Users\\\\23289\\\\.espressif\")",
+      "Bash(dir /b \"C:\\\\\" 2>/dev/null | grep -i \"esp\\\\|idf\")",
+      "Bash(dir /s /b C:\\\\Users\\\\23289\\\\.espressif 2>nul || echo \"not found\")",
+      "Bash(cmd.exe /c \"dir /s /b C:\\\\Users\\\\23289\\\\.espressif 2>nul\")",
+      "Read(//d/Espressif/frameworks/**)",
+      "Read(//d/Espressif/**)",
+      "Bash(where.exe idf.py)",
+      "Bash(Get-Command idf.py)",
+      "Bash(Select-Object -ExpandProperty Source)",
+      "Read(//opt/esp/**)",
+      "Read(//c//**)",
+      "Read(//d//**)",
+      "Bash(powershell.exe -Command '$env:IDF_PATH')",
+      "Bash(powershell.exe -Command \"Get-Command idf.py -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source\")",
+      "Bash(powershell.exe -Command 'where.exe idf.py 2>$null')",
+      "Bash(powershell.exe:*)",
+      "Bash(ls:*)",
+      "Bash(export IDF_EXTRA_ACTIONS_PATH=\"D:/ESP32/ESP32S3-main/esp-who-master/tools\")",
+      "Bash(export SDKCONFIG_DEFAULTS=\"sdkconfig.bsp.esp32_p4_function_ev_board\")",
+      "Bash(export IDF_TARGET=\"esp32p4\")",
+      "Bash(idf.py build:*)"
+    ],
+    "additionalDirectories": [
+      "d:\\ESP32\\ESP32S3-main\\esp-who-master\\examples\\human_face_recognition"
+    ]
+  }
+}
