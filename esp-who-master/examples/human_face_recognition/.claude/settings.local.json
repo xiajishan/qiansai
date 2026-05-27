@@ -26,7 +26,9 @@
       "Bash(export IDF_EXTRA_ACTIONS_PATH=\"D:/ESP32/ESP32S3-main/esp-who-master/tools\")",
       "Bash(export SDKCONFIG_DEFAULTS=\"sdkconfig.bsp.esp32_p4_function_ev_board\")",
       "Bash(export IDF_TARGET=\"esp32p4\")",
-      "Bash(idf.py build:*)"
+      "Bash(idf.py build:*)",
+      "Bash(powershell -Command '$Env:IDF_EXTRA_ACTIONS_PATH = \"D:\\\\ESP32\\\\ESP32S3-main\\\\esp-who-master\\\\tools\"; $Env:SDKCONFIG_DEFAULTS = \"sdkconfig.bsp.esp32_p4_function_ev_board\"; $Env:IDF_TARGET = \"esp32p4\"; idf.py build 2>&1')",
+      "WebSearch"
     ],
     "additionalDirectories": [
       "d:\\ESP32\\ESP32S3-main\\esp-who-master\\examples\\human_face_recognition"

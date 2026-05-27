@@ -71,11 +71,17 @@ static void uart_setup(uart_port_t port, int tx, int rx, int baud)
 #define ATD_CMD "2#ATD15870932810;\r"
 #define ATD_CMD_LEN 19
 
-/* Task: receive from K230 via UART2, forward to slave via UART1 */
+/* 危险等级阈值 */
+#define WARNING_THRESHOLD   2    // 警告: 锁电梯
+#define DANGER_THRESHOLD    4    // 危险: 拨号 + ESP-NOW
+
+/* Task: receive from K230 via UART2, danger level state machine */
 static void uart2_rx_task(void *arg)
 {
     uint8_t buf[BUF_SIZE];
-    bool ebike_active = false;
+    int danger_counter = 0;
+    bool warning_sent = false;
+    bool danger_sent = false;
 
     while (1) {
         int len = uart_read_bytes(UART2_PORT, buf, sizeof(buf) - 1, pdMS_TO_TICKS(20));
@@ -86,24 +92,32 @@ static void uart2_rx_task(void *arg)
 
         for (int i = 0; i < len; i++) {
             if (buf[i] == '1') {
-                if (!ebike_active) {
-                    /* First '1': IDLE -> ACTIVE, reply YES */
-                    uart_write_bytes(UART2_PORT, "YES\r\n", 5);
-                    ebike_active = true;
+                danger_counter++;
+                ESP_LOGI(TAG, "[DANGER] counter=%d, warning_sent=%d, danger_sent=%d",
+                         danger_counter, warning_sent, danger_sent);
+
+                /* 等级1: 警告 — 第3次触发, 锁电梯 */
+                if (danger_counter >= WARNING_THRESHOLD && !warning_sent) {
+                    warning_sent = true;
+                    g_elevator_locked = true;
+                    uart_write_bytes(UART1_PORT, "1#1", 3);
+                    ESP_LOGI(TAG, "[WARNING] elevator locked, sent '1#1'");
                 }
-                g_elevator_locked = true;
-                ESP_LOGI(TAG, "[ELEVATOR] locked");
-                uart_write_bytes(UART1_PORT, "1#1", 3);
-                ESP_LOGI(TAG, "[UART1] sent '1#1' to slave");
-                vTaskDelay(pdMS_TO_TICKS(50));
-                uart_write_bytes(UART1_PORT, ATD_CMD, ATD_CMD_LEN);
-                ESP_LOGI(TAG, "[UART1] sent ATD cmd to slave");
-                espnow_sender_send(MIMICLAW_MAC, (uint8_t *)"1", 1);
-                ESP_LOGI(TAG, "[ESPNOW] sent '1' to mimiclaw");
+
+                /* 等级2: 危险 — 第8次触发, 拨号 + ESP-NOW */
+                if (danger_counter >= DANGER_THRESHOLD && !danger_sent) {
+                    danger_sent = true;
+                    uart_write_bytes(UART1_PORT, ATD_CMD, ATD_CMD_LEN);
+                    ESP_LOGI(TAG, "[DANGER] sent ATD cmd");
+                    espnow_sender_send(MIMICLAW_MAC, (uint8_t *)"1", 1);
+                    ESP_LOGI(TAG, "[DANGER] sent '1' via ESP-NOW");
+                }
             } else if (buf[i] == '0') {
-                ebike_active = false;
+                ESP_LOGI(TAG, "[DANGER] reset: counter was %d", danger_counter);
+                danger_counter = 0;
+                warning_sent = false;
+                danger_sent = false;
                 g_elevator_locked = false;
-                ESP_LOGI(TAG, "[ELEVATOR] unlocked");
                 uart_write_bytes(UART1_PORT, "1#0", 3);
                 ESP_LOGI(TAG, "[UART1] sent '1#0' to slave");
                 espnow_sender_send(MIMICLAW_MAC, (uint8_t *)"0", 1);
@@ -229,11 +243,16 @@ static void dht11_read_task(void *arg)
             onenet_mqtt_update_humidity(humidity);
 
             // 发送温湿度到 P4 显示屏 (UART1)
+            // 分两条发送，中间留 100ms 空闲让扩展器状态机超时退出
             char send_buf[48];
-            int len1 = snprintf(send_buf, sizeof(send_buf), "3#DATA:TEMP=%.1f\r\n", temperature);
+            int len1 = snprintf(send_buf, sizeof(send_buf), "3#DATA:TEMP=%d\r\n", (int)temperature);
             uart_write_bytes(UART1_PORT, send_buf, len1);
-            int len2 = snprintf(send_buf, sizeof(send_buf), "3#DATA:HUM=%.1f\r\n", humidity);
+            uart_wait_tx_done(UART1_PORT, pdMS_TO_TICKS(50));
+            vTaskDelay(pdMS_TO_TICKS(100));
+
+            int len2 = snprintf(send_buf, sizeof(send_buf), "3#DATA:HUM=%d\r\n", (int)humidity);
             uart_write_bytes(UART1_PORT, send_buf, len2);
+            uart_wait_tx_done(UART1_PORT, pdMS_TO_TICKS(50));
 
             read_fail_count = 0;
         } else {

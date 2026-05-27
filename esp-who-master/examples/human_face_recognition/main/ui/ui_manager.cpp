@@ -2,6 +2,7 @@
 #include "ui_boot.hpp"
 #include "ui_dashboard.hpp"
 #include "ui_colors.hpp"
+#include "ui_uart.hpp"
 #include "who_yield2idle.hpp"
 #include "bsp/esp-bsp.h"
 #include "esp_task_wdt.h"
@@ -89,6 +90,13 @@ void UIManager::switchToBoot()
 
 void UIManager::switchToDashboard()
 {
+    // Init UART once after boot animation is done and display is stable
+    static bool uart_inited = false;
+    if (!uart_inited) {
+        UARTLink::instance().init();
+        uart_inited = true;
+    }
+
     ESP_LOGI(TAG, "switchToDashboard");
     m_state = UIState::DASHBOARD;
     lv_screen_load(m_dashboard_screen_obj);
@@ -116,7 +124,7 @@ void UIManager::switchToFaceID()
     lv_obj_set_style_border_color(m_back_btn, UI_CYAN, LV_PART_MAIN);
     lv_obj_set_style_radius(m_back_btn, 8, LV_PART_MAIN);
     lv_obj_set_style_pad_all(m_back_btn, 10, LV_PART_MAIN);
-    lv_obj_align(m_back_btn, LV_ALIGN_TOP_RIGHT, -20, 20);
+    lv_obj_align(m_back_btn, LV_ALIGN_TOP_LEFT, 20, 20);
 
     lv_obj_t *back_label = lv_label_create(m_back_btn);
     lv_label_set_text(back_label, LV_SYMBOL_LEFT " BACK");

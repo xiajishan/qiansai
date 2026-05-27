@@ -1,5 +1,6 @@
 #pragma once
 #include "lvgl.h"
+#include "ui_uart.hpp"
 #include <functional>
 
 namespace ui {
@@ -10,6 +11,12 @@ public:
     lv_obj_t *getScreen() { return m_screen; }
     void activate();
     void deactivate();
+
+    // Called from UART RX task to update env values (int8)
+    void setEnvTemp(int value);
+    void setEnvHum(int value);
+    void setEnvGas(int value);
+    void setDangerLevel(int level); // 0=NORMAL, 1=WARNING, 2=DANGER
 
 private:
     lv_obj_t *m_screen;
@@ -29,13 +36,30 @@ private:
     lv_obj_t *m_gas_bar;
     lv_obj_t *m_gas_val;
 
+    // Panels for danger-theme border coloring
+    lv_obj_t *m_left_panel;
+    lv_obj_t *m_shaft_panel;
+    lv_obj_t *m_env_panel;
+    lv_obj_t *m_ctrl_panel;
+
+    // Control buttons for visual state
+    lv_obj_t *m_btn_light;
+    lv_obj_t *m_btn_light_icon;
+    lv_obj_t *m_btn_light_label;
+    lv_obj_t *m_btn_fan;
+    lv_obj_t *m_btn_fan_icon;
+    lv_obj_t *m_btn_fan_label;
+    lv_obj_t *m_btn_alarm;
+
     lv_timer_t *m_chart_timer;
-    lv_timer_t *m_env_timer;
     lv_anim_t m_cabin_anim;
+    lv_anim_t m_blink_anim;   // status-text blink on DANGER
 
     int m_current_floor;
-    int m_target_floor;
     bool m_is_moving;
+    bool m_light_on;
+    bool m_fan_on;
+    int m_danger_level; // 0=NORMAL, 1=WARNING, 2=DANGER
 
     std::function<void()> m_on_face_id_click;
 
@@ -43,15 +67,20 @@ private:
     void createCenterPanel(int x, int y, int w, int h);
     void createRightPanel(int x, int y, int w, int h);
 
-    void selectFloor(int floor);
+    void selectFloor(int floor, bool notify_s3 = true);
     void updateStatusText(const char *text, lv_color_t color);
     void startCabinAnimation();
     void setBarValue(lv_obj_t *bar, lv_obj_t *label, int value, int max, const char *unit);
+    void applyDangerTheme();
+    void toggleLight();
+    void toggleFan();
 
     static void floorBtnHandler(lv_event_t *e);
     static void faceIdClicked(lv_event_t *e);
+    static void lightClicked(lv_event_t *e);
+    static void fanClicked(lv_event_t *e);
+    static void alarmClicked(lv_event_t *e);
     static void chartTimerCb(lv_timer_t *t);
-    static void envTimerCb(lv_timer_t *t);
 };
 
 } // namespace ui
