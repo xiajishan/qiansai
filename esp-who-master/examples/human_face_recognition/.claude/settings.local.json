@@ -28,7 +28,24 @@
       "Bash(export IDF_TARGET=\"esp32p4\")",
       "Bash(idf.py build:*)",
       "Bash(powershell -Command '$Env:IDF_EXTRA_ACTIONS_PATH = \"D:\\\\ESP32\\\\ESP32S3-main\\\\esp-who-master\\\\tools\"; $Env:SDKCONFIG_DEFAULTS = \"sdkconfig.bsp.esp32_p4_function_ev_board\"; $Env:IDF_TARGET = \"esp32p4\"; idf.py build 2>&1')",
-      "WebSearch"
+      "WebSearch",
+      "Bash(sed -n '1190,1210p' \"d:/ESP32/ESP32S3-main/esp-who-master/examples/human_face_recognition/build/esp-idf/esp_system/ld/sections.ld.in\")",
+      "Bash(sed -n '1190,1210p' \"d:/ESP32/ESP32S3-main/esp-who-master/examples/human_face_recognition/build/esp-idf/esp_system/ld/sections.ld\")",
+      "Bash(D:/espidf/espressif/tools/riscv32-esp-elf/esp-14.2.0_20260121/riscv32-esp-elf/bin/riscv32-esp-elf-objdump -h esp-idf/main/CMakeFiles/__idf_main.dir/webrtc/webrtc.cpp.obj)",
+      "Bash(dir:*)",
+      "Bash(find /d/ESP32/ESP32S3-main/esp-who-master/examples/human_face_recognition/build -name '*.obj' -exec sh -c '\"$1/riscv32-esp-elf-objdump\" -h \"$2\" 2>/dev/null | grep -q \"rodata_wlog\" && echo \"wlog FOUND: $2\"' _ D:/espidf/espressif/tools/riscv32-esp-elf/esp-14.2.0_20260121/riscv32-esp-elf/bin '{}' ';')",
+      "Bash(find /d/ESP32/ESP32S3-main/esp-who-master/examples/human_face_recognition/build -name '*.obj' -exec sh -c '\"$1/riscv32-esp-elf-objdump\" -h \"$2\" 2>/dev/null' _ D:/espidf/espressif/tools/riscv32-esp-elf/esp-14.2.0_20260121/riscv32-esp-elf/bin '{}' ';')",
+      "Bash(find /d/ESP32/ESP32S3-main/esp-who-master/examples/human_face_recognition/managed_components/espressif__esp32_p4_function_ev_board* -name \"*.h\" -exec grep -l \"wifi\\\\|WIFI\\\\|hosted\\\\|eppp\\\\|remote\" {} \\\\;)",
+      "Bash(find /d/ESP32/ESP32S3-main/esp-who-master/examples/human_face_recognition/managed_components/espressif__esp_hosted* -name \"Kconfig*\" -exec grep -l \"uart\\\\|UART\\\\|eppp\" {} \\\\;)",
+      "Bash(grep -rn \"UART|uart\" /d/ESP32/ESP32S3-main/esp-who-master/examples/human_face_recognition/managed_components/espressif__eppp_link/Kconfig*)",
+      "Bash(D:/espidf/espressif/tools/riscv32-esp-elf/esp-14.2.0_20260121/riscv32-esp-elf/bin/riscv32-esp-elf-addr2line:*)",
+      "Bash(grep -rn \"SLP_IRAM\\\\|IRAM_OPT\\\\|SLEEP.*IRAM\" /d/ESP32/ESP32S3-main/esp-who-master/examples/human_face_recognition/managed_components/espressif__esp_wifi_remote/Kconfig*)",
+      "Bash(grep -rn \"ESP_EXT_CONN_ENABLE\" /d/espidf/v5.5.4/esp-idf/components/esp_wifi/Kconfig*)",
+      "Bash(find /d/ESP32/ESP32S3-main/esp-who-master/examples/human_face_recognition/managed_components/espressif__esp_audio_codec* -name \"*.h\" -exec grep -l \"register\\\\|init\\\\|opus\" {} \\\\;)",
+      "Bash(find /d/ESP32/ESP32S3-main/esp-who-master/examples/human_face_recognition/managed_components/espressif__esp_audio_codec* -name \"*opus*\" -o -name \"*OPUS*\")",
+      "Bash(find:*)",
+      "Bash(nm /d/ESP32/ESP32S3-main/esp-who-master/examples/human_face_recognition/managed_components/espressif__esp_audio_codec/lib/esp32p4/libesp_audio_codec.a)",
+      "Bash(grep -n \"esp_codec_dev_write\\\\|esp_codec_dev_open\\\\|esp_codec_dev_set_sample_rate\\\\|esp_codec_dev_set_gain\" /d/ESP32/ESP32S3-main/esp-who-master/examples/human_face_recognition/managed_components/espressif__esp_codec_dev/include/*.h)"
     ],
     "additionalDirectories": [
       "d:\\ESP32\\ESP32S3-main\\esp-who-master\\examples\\human_face_recognition"

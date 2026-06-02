@@ -28,7 +28,8 @@ UIDashboard::UIDashboard(std::function<void()> on_face_id_click)
       m_chart_timer(nullptr),
       m_current_floor(FLOOR_DEFAULT), m_is_moving(false),
       m_light_on(false), m_fan_on(false), m_danger_level(0),
-      m_on_face_id_click(on_face_id_click)
+      m_on_face_id_click(on_face_id_click),
+      m_recovering_overlay(nullptr)
 {
     m_screen = lv_obj_create(NULL);
     lv_obj_set_style_bg_color(m_screen, UI_BG, LV_PART_MAIN);
@@ -550,6 +551,10 @@ void UIDashboard::setDangerLevel(int level)
     if (level > 2) level = 2;
     m_danger_level = level;
     applyDangerTheme();
+
+    if (level == 2 && m_on_danger) {
+        m_on_danger();
+    }
 }
 
 void UIDashboard::applyDangerTheme()
@@ -705,6 +710,34 @@ void UIDashboard::chartTimerCb(lv_timer_t *t)
     if (new_val > 100) new_val = 100;
     last_val = new_val;
     lv_chart_set_next_value((lv_obj_t*)self->m_chart, self->m_chart_series, new_val);
+}
+
+void UIDashboard::showRecovering()
+{
+    bsp_display_lock(0);
+    m_recovering_overlay = lv_obj_create(m_screen);
+    lv_obj_set_size(m_recovering_overlay, 1024, 600);
+    lv_obj_set_pos(m_recovering_overlay, 0, 0);
+    lv_obj_set_style_bg_color(m_recovering_overlay, lv_color_black(), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(m_recovering_overlay, LV_OPA_80, LV_PART_MAIN);
+    lv_obj_set_style_border_width(m_recovering_overlay, 0, LV_PART_MAIN);
+
+    lv_obj_t *label = lv_label_create(m_recovering_overlay);
+    lv_label_set_text(label, "System recovering...");
+    lv_obj_set_style_text_color(label, UI_CYAN, LV_PART_MAIN);
+    lv_obj_set_style_text_font(label, UI_FONT_LARGE, LV_PART_MAIN);
+    lv_obj_center(label);
+    bsp_display_unlock();
+}
+
+void UIDashboard::hideRecovering()
+{
+    if (m_recovering_overlay) {
+        bsp_display_lock(0);
+        lv_obj_del(m_recovering_overlay);
+        m_recovering_overlay = nullptr;
+        bsp_display_unlock();
+    }
 }
 
 } // namespace ui

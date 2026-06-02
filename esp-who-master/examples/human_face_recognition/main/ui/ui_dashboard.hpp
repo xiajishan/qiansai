@@ -18,6 +18,10 @@ public:
     void setEnvGas(int value);
     void setDangerLevel(int level); // 0=NORMAL, 1=WARNING, 2=DANGER
 
+    void setDangerCallback(std::function<void()> cb) { m_on_danger = cb; }
+    void showRecovering();
+    void hideRecovering();
+
 private:
     lv_obj_t *m_screen;
     lv_obj_t *m_status_label;
@@ -62,6 +66,8 @@ private:
     int m_danger_level; // 0=NORMAL, 1=WARNING, 2=DANGER
 
     std::function<void()> m_on_face_id_click;
+    std::function<void()> m_on_danger;
+    lv_obj_t *m_recovering_overlay;
 
     void createLeftPanel(int x, int y, int w, int h);
     void createCenterPanel(int x, int y, int w, int h);

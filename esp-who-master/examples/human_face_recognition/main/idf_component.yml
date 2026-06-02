@@ -1,3 +1,13 @@
 dependencies:
+  apprtc_signal:
+    path: ../esp-webrtc-solution/components/esp_webrtc/impl/apprtc_signal
+    version: '*'
+  espressif/esp_peer:
+    version: '*'
+    override_path: ../esp-webrtc-solution/components/esp_peer
+  espressif/esp_capture:
+    version: '*'
+  espressif/esp_audio_codec:
+    version: '*'
   esp32_p4_function_ev_board:
     version: '*'

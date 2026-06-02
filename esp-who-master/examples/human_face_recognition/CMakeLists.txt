@@ -13,8 +13,16 @@ set(EXTRA_COMPONENT_DIRS ../../components/who_task
                          ../../components/who_recognition
                          ../../components/who_app/who_recognition_app)
 
+# WebRTC components
+list(APPEND EXTRA_COMPONENT_DIRS esp-webrtc-solution/components)
+list(APPEND EXTRA_COMPONENT_DIRS esp-webrtc-solution/solutions/common)
+
 add_compile_options(-fdiagnostics-color=always)
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+
+if("${IDF_TARGET}" STREQUAL "esp32p4")
+    list(APPEND EXTRA_COMPONENT_DIRS "$ENV{IDF_PATH}/examples/ethernet/basic/components/ethernet_init")
+endif()
 if (NOT DEFINED BSP)
     message(FATAL_ERROR "BSP is not defined, please make sure that the environment variable IDF_EXTRA_ACTIONS_PATH is properly set.")
 endif()

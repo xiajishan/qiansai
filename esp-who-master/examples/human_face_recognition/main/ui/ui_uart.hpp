@@ -17,6 +17,7 @@ public:
     void sendCmdAlarm();
     void sendCmdLight(bool on);
     void sendCmdFan(bool on);
+    void sendCmdDoor();
 
     // Register callbacks for received DATA frames (S3 → P4)
     void setTempCallback(std::function<void(int)> cb)      { m_temp_cb = cb; }

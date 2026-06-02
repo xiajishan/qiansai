@@ -7,7 +7,7 @@
 
 static const char *TAG = "UARTLink";
 
-#define UART_PORT       UART_NUM_1
+#define UART_PORT       UART_NUM_2
 #define UART_TX_PIN     4    // GPIO4  — clean, no conflict
 #define UART_RX_PIN     5    // GPIO5  — clean, no conflict
 #define UART_BAUD       115200
@@ -57,6 +57,7 @@ void UARTLink::sendCmdFloor(int floor)   { sendFrame("CMD", "FLOOR", floor, true
 void UARTLink::sendCmdAlarm()            { sendFrame("CMD", "ALARM", 0, false); }
 void UARTLink::sendCmdLight(bool on)     { sendFrame("CMD", "LIGHT", on ? 1 : 0, true); }
 void UARTLink::sendCmdFan(bool on)       { sendFrame("CMD", "FAN", on ? 1 : 0, true); }
+void UARTLink::sendCmdDoor()             { sendFrame("CMD", "DOOR", 1, true); }
 
 void UARTLink::parseLine(const char *line) {
     // Format: TYPE:KEY=VALUE or TYPE:KEY

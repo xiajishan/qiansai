@@ -221,3 +221,99 @@ uart.setFloorCallback([this](int v) {
 - [ ] UART 初始化在 display 稳定后进行
 - [ ] 发送端和接收端统一帧分隔符（`\n`）
 - [ ] 通信模块有足够的诊断日志
+
+## WebRTC 音频通话集成
+
+### 依赖和目录结构
+- **工作组件**：`esp-webrtc-solution/` — 被 `main/idf_component.yml` 引用，**不能删除**
+- **参考源码**：`esp-webrtc-solution-v1.2.0/` — 门铃 demo 的完整可工作版本，可删除
+- 从门铃 demo 复用了：`network.c/h`、`common.h`、`board.c`、`sys_state.h`、信令/协议定义
+- 新增了：`main/webrtc/webrtc.cpp`、`main/webrtc/webrtc.h`、`main/ui/ui_call.cpp`、`main/ui/ui_call.hpp`
+
+### WiFi 配置（ESP32-P4 用 C6 从芯片提供 WiFi）
+P4 没有原生 WiFi，通过 SDIO 连接 C6 芯片走 `esp_wifi_remote` + `esp_hosted`。必须设置：
+- `CONFIG_ESP_HOST_WIFI_ENABLED=n` — **关掉宿主 WiFi**（P4 没有 WiFi 硬件，必须用远程 WiFi）
+- `CONFIG_ESP_WIFI_REMOTE_IS_DISABLED=n` + `CONFIG_ESP_WIFI_REMOTE_FORCE_DISABLED=n` — **开启 WiFi Remote**
+- `CONFIG_ESP_WIFI_IRAM_OPT=n` + `CONFIG_ESP_WIFI_RX_IRAM_OPT=n` + `CONFIG_ESP_WIFI_SLP_IRAM_OPT=n` — **关掉所有 IRAM 优化**（PHY 在 C6 上，P4 调用 PHY IRAM 函数 → 空指针崩溃 MEPC=0x00000000）
+
+### 链接错误：`cannot move location counter backwards`
+sdkconfig 中 `CONFIG_SPIRAM_XIP_FROM_PSRAM=y` 把整个 flash rodata 映射到 PSRAM 地址空间（`drom_seg` = 64MB）。WiFi 预编译库（`libesp_wifi.a` 等）携带 ~12KB 的 `.rodata_wlog_*` 调试字符串，放在 `.flash.rodata_noload` 区域的 `_rodata_reserved_end` **之前**，导致后续 `.ext_ram.dummy` 计算出的 BSS 起始地址比当前位置小，linker 报错。
+
+**修复**：修改 `build/esp-idf/esp_system/ld/sections.ld`，把 `_rodata_reserved_end = .;` 移到 `*(.rodata_wlog_*)` 行之后。模板文件 `sections.ld.in` 同步修改，防止 `idf.py reconfigure` 后回退。
+
+### 音频硬件初始化问题
+
+#### I2C 总线冲突（BSP × Codec）
+- BSP 在 I2C 端口 1（GPIO7/8）创建总线给 GT911 触摸
+- 音频 codec（ES8311）的 `board_cfg.txt` 写 `i2c: {sda: 7, scl: 8}` 默认映射到端口 0
+- `codec_init.c` 中 `_i2c_init(0)` 在端口 0 创建新 I2C 总线 → 覆盖 BSP 的总线 → 触摸失效
+- **修复**（`codec_init.c`）：在 `_i2c_init()` 和 `get_i2c_bus_handle()` 中添加跨端口 I2C 总线搜索逻辑——端口 0 没总线就去端口 1 找 BSP 的，复用已有句柄而非新建
+
+#### ES8311 静音/PA 不工作
+- `es8311_open()` 只配置芯片但不取消静音，`es8311_enable()` 才负责开 PA（GPIO53）+ 取消静音，但 ESP-IDF 的 `esp_codec_dev` 层**从不调用 `codec_if->enable()`**
+- **修复**（`webrtc.cpp:buildMedia()`）：在音频管道构建完成后手动调 `esp_codec_dev_set_out_mute(false)` + `esp_codec_dev_set_in_mute(false)` + `gpio_set_level(GPIO_NUM_53, 1)` 补上缺失的 enable 操作
+
+#### 音频编解码器未注册
+- OPUS 解码器虽然 sdkconfig 里 `CONFIG_AUDIO_DECODER_OPUS_SUPPORT=y`，但运行时需要显式调用 `esp_audio_dec_register_default()` 和 `esp_audio_enc_register_default()` 才能注册
+- **修复**：在 `buildMedia()` 开头调用这两个注册函数
+
+### WebRTC 信令和通话流程
+
+当前实现仿照门铃 demo 的模式：
+```
+开机 → 音频 codec 初始化 |→ Dashboard（管道就绪）
+按 ALARM → 生成房间号 → joinRoom → buildMedia → 通话界面（RING 按钮）
+按 RING → sendRing("RING") → 网页端响门铃
+中心 ACCEPT → P2P 音频连接建立
+中心 OPEN_DOOR → P4 发送 UART CMD:DOOR=1 → 回复 DOOR_OPENED
+END CALL 或中心挂断 → stop() → 释放 WebRTC → System recovering → Dashboard
+```
+
+### 摄像头和视频状态（未完成）
+
+**当前状态**：纯音频通话已稳定，视频暂未集成。
+
+**阻塞原因**：ESP-WHO 在 `frame_cap_pipeline.cpp` 把摄像头锁为 `V4L2_PIX_FMT_RGB565`（人脸识别模型 + LCD 需要 RGB565），而 WebRTC 的 H264 编码器需要 YUV420 输入。中间缺一个色彩转换（RGB565→YUV420），`esp_capture` 的 GMF 管道自动协商不会插入转换器。
+
+**已验证不可行的方案**：
+1. 删 ESP-WHO 管线重建 WebRTC 管线 → `who_task.cpp` double-free 崩溃（`WhoRecognitionAppLCD` 和 `WhoFrameCap` 共享 LCD 显示节点，不能单独删除其中一个）
+2. 只暂停 ESP-WHO、复用 `/dev/video0` → 能拿到 RGB565 帧但 `VID_PIPE_NEGO: Not support format h264`
+
+**可行但需开发的两条路**：
+- A：改 `esp_capture` 的管道协商代码（`gmf_capture_video_pipeline_nego.c`），在原始格式下插入 PPA 色彩转换器
+- B：重构 ESP-WHO，把模型加载（常驻）和摄像头初始化（按需切换格式）拆开
+
+### 门铃 Demo 移植参考（整合自 TROUBLESHOOTING.md）
+
+#### H264 硬件编码 Bug（`esp_video_codec v0.5.5`）
+- `esp_video_enc_h264.c` 中 `hw_h264_open()` 直接把 FOURCC 值（`0x5645554F`）赋给 `pic_type`（应是一个小整数的 enum），导致 `0x5645554F == 2` 永远 false → H264 编码失败、无视频
+- 软件编码器路径有 `get_h264_raw_format()` 做转换，硬件路径漏掉了
+- **修复**：手动改 `managed_components/espressif__esp_video_codec/src/encoder/esp_video_enc_h264.c`，给硬件路径也加上格式转换函数。**不要 `fullclean`**，否则 `managed_components` 被重置回官方版本
+
+#### 初始化顺序（必须严格遵守）
+```
+media_lib_add_default_adapter()  ← 1. 必须最先
+esp_capture_set_thread_scheduler()
+media_lib_thread_set_schedule_cb()
+init_board()                     ← 2. 音频 codec 硬件
+media_sys_buildup()              ← 3. 注册编解码器 + 构建管道
+network_init()                   ← 4. WiFi 连接
+while(1) { query_webrtc() }      ← 5. 主循环
+```
+
+#### 关键线程栈配置（栈太小必 crash）
+| 线程 | 最小栈 | 优先级 | 核心 |
+|------|--------|--------|------|
+| `pc_task`（PeerConnection） | 25KB | 18 | 1 |
+| `aenc_0`（OPUS 编码） | 40KB | 10 | 1 |
+| `AUD_SRC`（音频采集） | 默认 | 15 | — |
+
+#### 信令方案
+| 方案 | `signaling_impl` | 适用场景 |
+|------|------------------|----------|
+| AppRTC 云 | `esp_signaling_get_apprtc_impl()` | 当前使用，依赖 Espressif 公网服务器 |
+| ESP32 自建 | `esp_signaling_get_http_impl()` | 局域网独立运行 |
+
+#### 内存和分区
+- 工厂分区已从 7000K → 7680K → 8192K（加了 H264/OPUS 编码库后固件约 7.8MB）
+- PSRAM 已启用且 XIP 映射 flash 内容到 PSRAM（`CONFIG_SPIRAM_XIP_FROM_PSRAM=y`）
