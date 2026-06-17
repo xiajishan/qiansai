@@ -23,6 +23,7 @@ public:
 private:
     UIState         m_state;
     PendingAction   m_pending_action;
+    bool            m_auto_ring;
     lv_obj_t       *m_boot_screen_obj;
     lv_obj_t       *m_dashboard_screen_obj;
     lv_obj_t       *m_face_id_screen_obj;

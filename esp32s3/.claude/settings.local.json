@@ -1,7 +1,11 @@
 {
   "permissions": {
     "allow": [
-      "Bash(idf.py build:*)"
+      "Bash(idf.py build:*)",
+      "Bash(where idf.py)",
+      "Read(//c/Users/23289/**)",
+      "Bash(ls D:/Espressif/frameworks/esp-idf-v5.3.1/components/partition_table/partitions_singleapp*.csv 2>/dev/null)",
+      "Read(//d/Espressif/frameworks/esp-idf-v5.3.1/components/partition_table/**)"
     ]
   }
 }

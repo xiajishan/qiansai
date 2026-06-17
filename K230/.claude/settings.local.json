@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__espressif-docs__search_espressif_sources",
+      "WebSearch",
+      "WebFetch(domain:www.kendryte.com)",
+      "WebFetch(domain:www.openedv.com)",
+      "WebFetch(domain:wiki.01studio.cc)",
+      "WebFetch(domain:blog.csdn.net)"
+    ]
+  }
+}

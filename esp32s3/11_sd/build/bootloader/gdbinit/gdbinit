@@ -1,0 +1,2 @@
+source D:/ESP32/ESP32S3-main/11_sd/build/bootloader/gdbinit/symbols
+source D:/ESP32/ESP32S3-main/11_sd/build/bootloader/gdbinit/connect

@@ -12,3 +12,5 @@ extern bool g_password_unlocked;           /* true after correct ESP-NOW passwor
 
 esp_err_t espnow_sender_init(void);
 esp_err_t espnow_sender_send(const uint8_t *peer_mac, const uint8_t *data, size_t len);
+bool espnow_check_password(const char *password);
+void espnow_uart_unlock(void);

@@ -64,9 +64,12 @@ void WhoRecognitionButtonPhysical::btn_event_handler(void *button_handle, void *
 }
 #endif
 
+WhoRecognitionButtonLVGL *WhoRecognitionButtonLVGL::s_instance = nullptr;
+
 WhoRecognitionButtonLVGL::WhoRecognitionButtonLVGL(recognition::WhoRecognitionCore *recognition) :
     WhoRecognitionButton(recognition)
 {
+    s_instance = this;
     bsp_display_lock(0);
     m_btn_recognize = create_lvgl_btn("recognize", &montserrat_bold_26);
     m_btn_enroll = create_lvgl_btn("enroll", &montserrat_bold_26);
@@ -98,14 +101,31 @@ WhoRecognitionButtonLVGL::~WhoRecognitionButtonLVGL()
     lv_obj_delete(m_btn_enroll);
     lv_obj_delete(m_btn_delete);
     bsp_display_unlock();
+    s_instance = nullptr;
+}
+
+void WhoRecognitionButtonLVGL::set_permission_check(
+    std::function<void(task::WhoTask *task, EventBits_t event)> on_permission_needed)
+{
+    m_permission_cb = std::move(on_permission_needed);
 }
 
 void WhoRecognitionButtonLVGL::btn_event_handler(lv_event_t *e)
 {
     btn_user_data_t *user_data = reinterpret_cast<btn_user_data_t *>(lv_event_get_user_data(e));
-    if (user_data->task->is_active()) {
-        xEventGroupSetBits(user_data->task->get_event_group(), user_data->event);
+    if (!user_data->task->is_active()) return;
+
+    // Gate enroll/delete: require permission (password dialog)
+    if (user_data->event == recognition::WhoRecognitionCore::ENROLL ||
+        user_data->event == recognition::WhoRecognitionCore::DELETE) {
+        auto *self = s_instance;
+        if (self && self->m_permission_cb) {
+            self->m_permission_cb(user_data->task, user_data->event);
+            return;  // permission callback sets event bit on success
+        }
     }
+
+    xEventGroupSetBits(user_data->task->get_event_group(), user_data->event);
 }
 
 WhoRecognitionButton *get_recognition_button(recognition_button_type_t btn_type,

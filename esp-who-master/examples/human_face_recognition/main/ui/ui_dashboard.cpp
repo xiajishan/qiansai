@@ -27,7 +27,9 @@ UIDashboard::UIDashboard(std::function<void()> on_face_id_click)
       m_env_panel(nullptr), m_ctrl_panel(nullptr),
       m_chart_timer(nullptr),
       m_current_floor(FLOOR_DEFAULT), m_is_moving(false),
-      m_light_on(false), m_fan_on(false), m_danger_level(0),
+      m_fan_on(false), m_danger_level(0),
+      m_password_dialog(nullptr), m_password_textarea(nullptr),
+      m_password_btnm(nullptr), m_password_len(0),
       m_on_face_id_click(on_face_id_click),
       m_recovering_overlay(nullptr)
 {
@@ -70,7 +72,13 @@ UIDashboard::UIDashboard(std::function<void()> on_face_id_click)
             bsp_display_unlock();
         }
     });
-
+    uart.setDangerHighCallback([this]() {
+        bsp_display_lock(0);
+        setDangerLevel(2);
+        bsp_display_unlock();
+        UARTLink::instance().sendCmdAlarm();
+        if (m_on_danger_high) m_on_danger_high();  // triggers auto-ring call
+    });
     ESP_LOGI(TAG, "Dashboard created, UART callbacks registered");
 }
 
@@ -379,9 +387,12 @@ void UIDashboard::createRightPanel(int x, int y, int w, int h)
         *btn_out = btn;
     };
 
-    // 0: LIGHT, 1: FAN
-    make_btn(0, "LIGHT",  false, &m_btn_light, &m_btn_light_icon, &m_btn_light_label, lightClicked);
-    make_btn(1, "FAN",    false, &m_btn_fan,   &m_btn_fan_icon,   &m_btn_fan_label,   fanClicked);
+    // 0: PASSWORD, 1: FAN
+    make_btn(0, "PASSWORD", false, &m_btn_password, &m_btn_password_icon, &m_btn_password_label, passwordClicked);
+    make_btn(1, "FAN",      false, &m_btn_fan,      &m_btn_fan_icon,      &m_btn_fan_label,      fanClicked);
+
+    // Override the icon for password button (make_btn sets LV_SYMBOL_POWER by default)
+    lv_label_set_text(m_btn_password_icon, LV_SYMBOL_KEYBOARD);
 
     // ALARM button (position idx=3, bottom-right)
     {
@@ -635,19 +646,7 @@ void UIDashboard::applyDangerTheme()
     bsp_display_unlock();
 }
 
-// ============ Button Toggle: LIGHT / FAN ============
-
-void UIDashboard::toggleLight()
-{
-    m_light_on = !m_light_on;
-    UARTLink::instance().sendCmdLight(m_light_on);
-
-    lv_color_t col = m_light_on ? UI_CYAN : UI_TEXT_DARK;
-    lv_obj_set_style_text_color(m_btn_light_icon, col, LV_PART_MAIN);
-    lv_obj_set_style_text_color(m_btn_light_label, m_light_on ? UI_CYAN : UI_TEXT_MAIN, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(m_btn_light, m_light_on ? LV_OPA_30 : LV_OPA_50, LV_PART_MAIN);
-    lv_obj_set_style_border_color(m_btn_light, m_light_on ? UI_CYAN : UI_BORDER, LV_PART_MAIN);
-}
+// ============ Button Toggle: FAN ============
 
 void UIDashboard::toggleFan()
 {
@@ -673,12 +672,6 @@ void UIDashboard::floorBtnHandler(lv_event_t *e)
             return;
         }
     }
-}
-
-void UIDashboard::lightClicked(lv_event_t *e)
-{
-    auto *self = (UIDashboard *)lv_event_get_user_data(e);
-    self->toggleLight();
 }
 
 void UIDashboard::fanClicked(lv_event_t *e)
@@ -737,6 +730,155 @@ void UIDashboard::hideRecovering()
         lv_obj_del(m_recovering_overlay);
         m_recovering_overlay = nullptr;
         bsp_display_unlock();
+    }
+}
+
+// ============ Password Dialog ============
+
+void UIDashboard::showPasswordDialog()
+{
+    // Full-screen scrim (click to cancel)
+    m_password_dialog = lv_obj_create(lv_screen_active());
+    lv_obj_set_size(m_password_dialog, 1024, 600);
+    lv_obj_set_pos(m_password_dialog, 0, 0);
+    lv_obj_set_style_bg_color(m_password_dialog, lv_color_black(), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(m_password_dialog, LV_OPA_60, LV_PART_MAIN);
+    lv_obj_set_style_border_width(m_password_dialog, 0, LV_PART_MAIN);
+    lv_obj_add_event_cb(m_password_dialog, passwordCancelHandler, LV_EVENT_CLICKED, this);
+
+    // Card
+    lv_obj_t *card = lv_obj_create(m_password_dialog);
+    lv_obj_set_size(card, 420, 480);
+    lv_obj_center(card);
+    lv_obj_set_style_bg_color(card, lv_color_hex(0x0a1628), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(card, 2, LV_PART_MAIN);
+    lv_obj_set_style_border_color(card, UI_CYAN, LV_PART_MAIN);
+    lv_obj_set_style_radius(card, 12, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(card, 20, LV_PART_MAIN);
+    lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
+
+    // Title
+    lv_obj_t *title = lv_label_create(card);
+    lv_label_set_text(title, "ENTER PASSWORD");
+    lv_obj_set_style_text_color(title, UI_CYAN, LV_PART_MAIN);
+    lv_obj_set_style_text_font(title, UI_FONT_MED, LV_PART_MAIN);
+    lv_obj_align(title, LV_ALIGN_TOP_LEFT, 0, 0);
+
+    // Close button (X)
+    lv_obj_t *close_btn = lv_button_create(card);
+    lv_obj_set_size(close_btn, 36, 36);
+    lv_obj_align(close_btn, LV_ALIGN_TOP_RIGHT, 0, 0);
+    lv_obj_set_style_bg_color(close_btn, lv_color_hex(0x330011), LV_PART_MAIN);
+    lv_obj_set_style_radius(close_btn, 6, LV_PART_MAIN);
+    lv_obj_add_event_cb(close_btn, passwordCancelHandler, LV_EVENT_CLICKED, this);
+    lv_obj_t *close_lbl = lv_label_create(close_btn);
+    lv_label_set_text(close_lbl, LV_SYMBOL_CLOSE);
+    lv_obj_set_style_text_color(close_lbl, UI_RED, LV_PART_MAIN);
+    lv_obj_center(close_lbl);
+
+    // Password display (textarea in password mode, non-editable via keypad only)
+    m_password_textarea = lv_textarea_create(card);
+    lv_obj_set_size(m_password_textarea, 376, 52);
+    lv_obj_align(m_password_textarea, LV_ALIGN_TOP_MID, 0, 50);
+    lv_textarea_set_password_mode(m_password_textarea, true);
+    lv_textarea_set_one_line(m_password_textarea, true);
+    lv_textarea_set_max_length(m_password_textarea, 16);
+    lv_obj_set_style_bg_color(m_password_textarea, lv_color_hex(0x030811), LV_PART_MAIN);
+    lv_obj_set_style_border_color(m_password_textarea, UI_BORDER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(m_password_textarea, 1, LV_PART_MAIN);
+    lv_obj_set_style_text_color(m_password_textarea, UI_CYAN, LV_PART_MAIN);
+    lv_obj_set_style_text_font(m_password_textarea, UI_FONT_LARGE, LV_PART_MAIN);
+    lv_obj_set_style_radius(m_password_textarea, 6, LV_PART_MAIN);
+    lv_obj_set_style_pad_left(m_password_textarea, 16, LV_PART_MAIN);
+    lv_textarea_set_text(m_password_textarea, "");
+    lv_obj_remove_flag(m_password_textarea, LV_OBJ_FLAG_CLICKABLE);
+    m_password_len = 0;
+    m_password_buf[0] = '\0';
+
+    // Button matrix keypad: 4 rows x 3 cols
+    static const char *keypad_map[] = {
+        "1", "2", "3", "\n",
+        "4", "5", "6", "\n",
+        "7", "8", "9", "\n",
+        LV_SYMBOL_BACKSPACE, "0", LV_SYMBOL_OK, "\n",
+        ""
+    };
+
+    m_password_btnm = lv_buttonmatrix_create(card);
+    lv_buttonmatrix_set_map(m_password_btnm, keypad_map);
+    lv_obj_set_size(m_password_btnm, 376, 280);
+    lv_obj_align(m_password_btnm, LV_ALIGN_BOTTOM_MID, 0, 0);
+
+    // Button matrix overall style
+    lv_obj_set_style_pad_all(m_password_btnm, 6, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(m_password_btnm, LV_OPA_TRANSP, LV_PART_MAIN);
+
+    // Individual button styling
+    lv_obj_set_style_bg_color(m_password_btnm, lv_color_hex(0x003344), LV_PART_ITEMS);
+    lv_obj_set_style_bg_opa(m_password_btnm, LV_OPA_50, LV_PART_ITEMS);
+    lv_obj_set_style_text_color(m_password_btnm, UI_CYAN, LV_PART_ITEMS);
+    lv_obj_set_style_text_font(m_password_btnm, UI_FONT_MED, LV_PART_ITEMS);
+    lv_obj_set_style_radius(m_password_btnm, 6, LV_PART_ITEMS);
+    lv_obj_set_style_border_width(m_password_btnm, 1, LV_PART_ITEMS);
+    lv_obj_set_style_border_color(m_password_btnm, UI_BORDER, LV_PART_ITEMS);
+
+    lv_obj_add_event_cb(m_password_btnm, passwordDigitHandler, LV_EVENT_VALUE_CHANGED, this);
+
+    ESP_LOGI(TAG, "Password dialog opened");
+}
+
+void UIDashboard::closePasswordDialog()
+{
+    if (m_password_dialog) {
+        lv_obj_del(m_password_dialog);
+        m_password_dialog = nullptr;
+        m_password_textarea = nullptr;
+        m_password_btnm = nullptr;
+        m_password_len = 0;
+        m_password_buf[0] = '\0';
+        ESP_LOGI(TAG, "Password dialog closed");
+    }
+}
+
+void UIDashboard::passwordClicked(lv_event_t *e)
+{
+    auto *self = (UIDashboard *)lv_event_get_user_data(e);
+    if (self->m_password_dialog) return; // already open
+    self->showPasswordDialog();
+}
+
+void UIDashboard::passwordDigitHandler(lv_event_t *e)
+{
+    auto *self = (UIDashboard *)lv_event_get_user_data(e);
+    lv_obj_t *btnm = lv_event_get_target_obj(e);
+    uint32_t btn_id = lv_buttonmatrix_get_selected_button(btnm);
+    const char *txt = lv_buttonmatrix_get_button_text(btnm, btn_id);
+
+    if (!txt) return;
+
+    if (strcmp(txt, LV_SYMBOL_OK) == 0) {
+        // Confirm — send password via UART
+        const char *pwd = lv_textarea_get_text(self->m_password_textarea);
+        if (pwd && pwd[0] != '\0') {
+            UARTLink::instance().sendCmdPassword(pwd);
+            ESP_LOGI(TAG, "Password confirmed and sent: %s", pwd);
+        }
+        self->closePasswordDialog();
+    } else if (strcmp(txt, LV_SYMBOL_BACKSPACE) == 0) {
+        // Delete last character
+        lv_textarea_delete_char(self->m_password_textarea);
+    } else {
+        // Digit
+        lv_textarea_add_text(self->m_password_textarea, txt);
+    }
+}
+
+void UIDashboard::passwordCancelHandler(lv_event_t *e)
+{
+    auto *self = (UIDashboard *)lv_event_get_user_data(e);
+    if (lv_event_get_code(e) == LV_EVENT_CLICKED) {
+        self->closePasswordDialog();
     }
 }
 

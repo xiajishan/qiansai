@@ -19,6 +19,7 @@ public:
     void setDangerLevel(int level); // 0=NORMAL, 1=WARNING, 2=DANGER
 
     void setDangerCallback(std::function<void()> cb) { m_on_danger = cb; }
+    void setDangerHighCallback(std::function<void()> cb) { m_on_danger_high = cb; }
     void showRecovering();
     void hideRecovering();
 
@@ -47,9 +48,9 @@ private:
     lv_obj_t *m_ctrl_panel;
 
     // Control buttons for visual state
-    lv_obj_t *m_btn_light;
-    lv_obj_t *m_btn_light_icon;
-    lv_obj_t *m_btn_light_label;
+    lv_obj_t *m_btn_password;
+    lv_obj_t *m_btn_password_icon;
+    lv_obj_t *m_btn_password_label;
     lv_obj_t *m_btn_fan;
     lv_obj_t *m_btn_fan_icon;
     lv_obj_t *m_btn_fan_label;
@@ -61,12 +62,19 @@ private:
 
     int m_current_floor;
     bool m_is_moving;
-    bool m_light_on;
     bool m_fan_on;
     int m_danger_level; // 0=NORMAL, 1=WARNING, 2=DANGER
 
+    // Password dialog
+    lv_obj_t *m_password_dialog;
+    lv_obj_t *m_password_textarea;
+    lv_obj_t *m_password_btnm;
+    int m_password_len;
+    char m_password_buf[32];
+
     std::function<void()> m_on_face_id_click;
     std::function<void()> m_on_danger;
+    std::function<void()> m_on_danger_high;
     lv_obj_t *m_recovering_overlay;
 
     void createLeftPanel(int x, int y, int w, int h);
@@ -78,15 +86,18 @@ private:
     void startCabinAnimation();
     void setBarValue(lv_obj_t *bar, lv_obj_t *label, int value, int max, const char *unit);
     void applyDangerTheme();
-    void toggleLight();
     void toggleFan();
+    void showPasswordDialog();
+    void closePasswordDialog();
 
     static void floorBtnHandler(lv_event_t *e);
     static void faceIdClicked(lv_event_t *e);
-    static void lightClicked(lv_event_t *e);
+    static void passwordClicked(lv_event_t *e);
     static void fanClicked(lv_event_t *e);
     static void alarmClicked(lv_event_t *e);
     static void chartTimerCb(lv_timer_t *t);
+    static void passwordDigitHandler(lv_event_t *e);
+    static void passwordCancelHandler(lv_event_t *e);
 };
 
 } // namespace ui

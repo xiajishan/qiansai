@@ -79,12 +79,14 @@ static void recv_cb(const esp_now_recv_info_t *info, const uint8_t *data, int le
             return;
         }
         /* When locked, only allow fan commands; elevator commands are blocked */
-        if (len == 5 && memcmp(data, "FunON", 5) == 0) {
+        if ((len == 5 && memcmp(data, "FunON", 5) == 0) ||
+            (len == 6 && memcmp(data, "fan-on", 6) == 0)) {
             gpio_set_level(g_fan_gpio_pin, 1);
             ESP_LOGI(TAG, "[ESPNOW] fan ON (GPIO %d)", g_fan_gpio_pin);
             return;
         }
-        if (len == 6 && memcmp(data, "FunOff", 6) == 0) {
+        if ((len == 6 && memcmp(data, "FunOff", 6) == 0) ||
+            (len == 7 && memcmp(data, "fan-off", 7) == 0)) {
             gpio_set_level(g_fan_gpio_pin, 0);
             ESP_LOGI(TAG, "[ESPNOW] fan OFF (GPIO %d)", g_fan_gpio_pin);
             return;
@@ -114,12 +116,14 @@ static void recv_cb(const esp_now_recv_info_t *info, const uint8_t *data, int le
     }
 
     /* ---- fan commands (always allowed when unlocked) ---- */
-    if (len == 5 && memcmp(data, "FunON", 5) == 0) {
+    if ((len == 5 && memcmp(data, "FunON", 5) == 0) ||
+        (len == 6 && memcmp(data, "fan-on", 6) == 0)) {
         gpio_set_level(g_fan_gpio_pin, 1);
         ESP_LOGI(TAG, "[ESPNOW] fan ON (GPIO %d)", g_fan_gpio_pin);
         return;
     }
-    if (len == 6 && memcmp(data, "FunOff", 6) == 0) {
+    if ((len == 6 && memcmp(data, "FunOff", 6) == 0) ||
+        (len == 7 && memcmp(data, "fan-off", 7) == 0)) {
         gpio_set_level(g_fan_gpio_pin, 0);
         ESP_LOGI(TAG, "[ESPNOW] fan OFF (GPIO %d)", g_fan_gpio_pin);
         return;
@@ -191,6 +195,20 @@ esp_err_t espnow_sender_init(void)
 
     ESP_LOGI(TAG, "ESP-NOW sender ready");
     return ESP_OK;
+}
+
+bool espnow_check_password(const char *password)
+{
+    int pw_len = strlen(password);
+    if (pw_len != s_password_len) return false;
+    return (memcmp(password, s_password, s_password_len) == 0);
+}
+
+void espnow_uart_unlock(void)
+{
+    g_password_unlocked = true;
+    gpio_set_level(PASSWORD_UNLOCK_PIN, 1);
+    ESP_LOGI(TAG, "[PASSWORD] unlocked via UART");
 }
 
 esp_err_t espnow_sender_send(const uint8_t *peer_mac, const uint8_t *data, size_t len)

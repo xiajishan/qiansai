@@ -5,10 +5,11 @@
 #include "tools/tool_files.h"
 #include "tools/tool_cron.h"
 #include "tools/tool_gpio.h"
-#include "tools/tool_servo.h"
+
 #include "elevator/elevator_ctrl.h"
-#include "espnow_recv.h"
 #include "fan/fan_ctrl.h"
+#include "espnow_recv.h"
+
 #include "password/password_ctrl.h"
 
 #include <string.h>
@@ -40,16 +41,16 @@ static esp_err_t tool_fan_control_execute(const char *input_json, char *output, 
 
     esp_err_t ret;
     if (strcmp(action->valuestring, "on") == 0) {
-        ret = fan_turn_on(output, output_size);
+        ret = fan_send_on(output, output_size);
     } else if (strcmp(action->valuestring, "off") == 0) {
-        ret = fan_turn_off(output, output_size);
+        ret = fan_send_off(output, output_size);
     } else {
         snprintf(output, output_size, "Error: action must be 'on' or 'off'");
         ret = ESP_ERR_INVALID_ARG;
     }
 
     cJSON_Delete(root);
-    return (ret == ESP_ERR_INVALID_STATE) ? ESP_OK : ret;
+    return ret;
 }
 
 static esp_err_t tool_elevator_control_execute(const char *input_json, char *output, size_t output_size)
@@ -324,39 +325,6 @@ esp_err_t tool_registry_init(void)
     };
     register_tool(&ga);
 
-    /* Register servo tool */
-    tool_servo_init();
-
-    mimi_tool_t sc = {
-        .name = "servo_control",
-        .description = "控制舵机旋转到指定角度。舵机1使用GPIO38，舵机2使用GPIO46。调用此工具来控制舵机转动。",
-        .input_schema_json =
-            "{\"type\":\"object\","
-            "\"properties\":{"
-            "\"channel\":{\"type\":\"integer\",\"description\":\"舵机通道编号\",\"minimum\":1,\"maximum\":2},"
-            "\"angle\":{\"type\":\"integer\",\"description\":\"目标角度(0-180度)\",\"minimum\":0,\"maximum\":180}"
-            "},"
-            "\"required\":[\"channel\",\"angle\"]}",
-        .execute = tool_servo_control_execute,
-    };
-    register_tool(&sc);
-
-    /* Register fan_control */
-    fan_ctrl_init();
-
-    mimi_tool_t fc = {
-        .name = "fan_control",
-        .description = "控制电梯通风风扇开关。当用户反映电梯闷、有异味、需要通风时action='on'；当用户感觉冷或不需要通风时action='off'。",
-        .input_schema_json =
-            "{\"type\":\"object\","
-            "\"properties\":{"
-            "\"action\":{\"type\":\"string\",\"description\":\"操作: 'on'=开风扇, 'off'=关风扇\",\"enum\":[\"on\",\"off\"]}"
-            "},"
-            "\"required\":[\"action\"]}",
-        .execute = tool_fan_control_execute,
-    };
-    register_tool(&fc);
-
     /* Register elevator_control */
     elevator_ctrl_init();
 
@@ -372,6 +340,22 @@ esp_err_t tool_registry_init(void)
         .execute = tool_elevator_control_execute,
     };
     register_tool(&ec);
+
+    /* Register fan_control */
+    fan_ctrl_init();
+
+    mimi_tool_t fc = {
+        .name = "fan_control",
+        .description = "控制通风风扇开关。当用户说'打开风扇'、'好热'、'温度高'、'打开通风'等语句时action='on'；当用户说'关闭风扇'、'关闭通风'、'天冷了'等语句时action='off'。通过ESP-NOW发送fan-on/fan-off指令。",
+        .input_schema_json =
+            "{\"type\":\"object\","
+            "\"properties\":{"
+            "\"action\":{\"type\":\"string\",\"description\":\"操作: 'on'=开风扇, 'off'=关风扇\",\"enum\":[\"on\",\"off\"]}"
+            "},"
+            "\"required\":[\"action\"]}",
+        .execute = tool_fan_control_execute,
+    };
+    register_tool(&fc);
 
     /* Register password_unlock */
     password_ctrl_init();

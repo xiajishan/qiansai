@@ -45,7 +45,13 @@
       "Bash(find /d/ESP32/ESP32S3-main/esp-who-master/examples/human_face_recognition/managed_components/espressif__esp_audio_codec* -name \"*opus*\" -o -name \"*OPUS*\")",
       "Bash(find:*)",
       "Bash(nm /d/ESP32/ESP32S3-main/esp-who-master/examples/human_face_recognition/managed_components/espressif__esp_audio_codec/lib/esp32p4/libesp_audio_codec.a)",
-      "Bash(grep -n \"esp_codec_dev_write\\\\|esp_codec_dev_open\\\\|esp_codec_dev_set_sample_rate\\\\|esp_codec_dev_set_gain\" /d/ESP32/ESP32S3-main/esp-who-master/examples/human_face_recognition/managed_components/espressif__esp_codec_dev/include/*.h)"
+      "Bash(grep -n \"esp_codec_dev_write\\\\|esp_codec_dev_open\\\\|esp_codec_dev_set_sample_rate\\\\|esp_codec_dev_set_gain\" /d/ESP32/ESP32S3-main/esp-who-master/examples/human_face_recognition/managed_components/espressif__esp_codec_dev/include/*.h)",
+      "Bash(claude mcp *)",
+      "Bash(bash -c \"claude mcp add --transport http espressif-docs https://mcp.espressif.com/docs\")",
+      "Bash(git --version)",
+      "Bash(ls //d/ESP32/ESP32S3-main/esp_brookesia_phone/main/)",
+      "Read(///d/ESP32/ESP32S3-main/esp_brookesia_phone/**)",
+      "Bash(find /d/ESP32/ESP32S3-main/esp-who-master/esp_brookesia_phone -name \"main.cpp\" 2>/dev/null; find /d/ESP32/ESP32S3-main -name \"main.cpp\" -path \"*brookesia*\" 2>/dev/null; find /d/ -maxdepth 1 -type d 2>/dev/null)"
     ],
     "additionalDirectories": [
       "d:\\ESP32\\ESP32S3-main\\esp-who-master\\examples\\human_face_recognition"

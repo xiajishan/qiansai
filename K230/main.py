@@ -9,9 +9,6 @@ import nncase_runtime as nn
 import ulab.numpy as np
 import image
 import aidemo
-from media.pyaudio import *
-import media.wave as wave
-from ybUtils.YbSpeaker import YbSpeaker
 from machine import UART
 
 # ========================== 串口初始化及调试信息 ==========================
@@ -28,13 +25,25 @@ except Exception as e:
 # =========================================================================
 
 # UART 状态机
-_state = 'IDLE'          # 'IDLE' 或 'ACTIVE'
-_ebike_first_seen = 0    # e-bike 首次连续出现的时间戳
-_ebike_lost_time = 0     # e-bike 消失的时间戳
-_last_uart_send_time = 0
-_ENTER_MS = 1500         # e-bike 持续出现多久触发 '1'
-_EXIT_MS = 2000          # e-bike 消失多久后发 '0'
-_HEARTBEAT_MS = 1000     # ACTIVE 状态下心跳重发间隔
+_UART_STATE_IDLE = 0         # 无危险品/仅person, 每3秒发0心跳
+_UART_STATE_DETECTING = 1    # 检测到危险品, 等2秒确认
+_UART_STATE_ALERT = 2        # 危险品确认, 每1秒重发
+_UART_STATE_CLEARING = 3     # 危险品消失, 等1秒确认
+
+_uart_state = _UART_STATE_IDLE       # 当前状态
+_uart_state_entry_time = 0           # 进入当前状态的时间戳 (ticks_ms)
+_uart_last_send_time = 0             # 上次发送时间戳
+_uart_current_class = None           # 当前跟踪的危险品类别
+
+# 类别 → UART 发送字符映射 (person 不发送)
+_CLASS_UART_MAP = {
+    "e-bike": b'1',
+    "flame": b'2',
+    "dianchi": b'3',
+    "gas-cylinder": b'4',
+    "cigarette": b'5',
+    "smoking": b'5',
+}
 
 
 # 自定义YOLO检测类，继承自AIBase基类
@@ -42,7 +51,7 @@ class YOLOv12App(AIBase):
     def __init__(self, kmodel_path, model_input_size, anchors, confidence_threshold=0.5, nms_threshold=0.2, rgb888p_size=[224,224], display_size=[1920,1080], debug_mode=0):
         super().__init__(kmodel_path, model_input_size, rgb888p_size, debug_mode)
 
-        self.class_id = ["human", "e-bike"]
+        self.class_id = ["smoking", "dianchi", "e-bike", "flame", "gas-cylinder", "person", "cigarette"]
 
         self.kmodel_path = kmodel_path
         self.model_input_size = model_input_size
@@ -55,16 +64,6 @@ class YOLOv12App(AIBase):
         self.ai2d = Ai2d(debug_mode)
         self.ai2d.set_ai2d_dtype(nn.ai2d_format.NCHW_FMT, nn.ai2d_format.NCHW_FMT, np.uint8, np.uint8)
 
-        # ==================== 多目标平滑追踪器配置 ====================
-        self.tracks = []                 # 记录所有追踪的目标列表
-        self.require_frames = 3          # 连续检测到几帧才开始显示
-        self.max_frames_hold = 8         # 容忍丢失的最大帧数
-        self.smooth_alpha = 0.4          # 平滑系数
-        self.iou_match_threshold = 0.3   # 帧间匹配交并比阈值
-        # ===================================================================
-
-        # 抖动过滤：基于display_size(640x480)的90%面积阈值
-        self.jitter_area_ratio = 0.9
 
     def config_preprocess(self, input_image_size=None):
         with ScopedTiming("set preprocess config", self.debug_mode > 0):
@@ -95,20 +94,6 @@ class YOLOv12App(AIBase):
         if union_area == 0:
             return 0
         return inter_area / union_area
-
-    def is_jitter_frame(self, dets):
-        """检查是否有检测框面积超过display_size的90%，是则认为是抖动帧"""
-        screen_area = 640 * 480
-        threshold = screen_area * self.jitter_area_ratio
-        for det in dets:
-            x, y, w, h = det[0], det[1], det[2], det[3]
-            # 将坐标从rgb888p_size映射到display_size(640x480)
-            dw = w * self.display_size[0] / self.rgb888p_size[0]
-            dh = h * self.display_size[1] / self.rgb888p_size[1]
-            box_area = dw * dh
-            if box_area >= threshold:
-                return True
-        return False
 
     def postprocess(self, results):
         raw_dets = []
@@ -143,61 +128,7 @@ class YOLOv12App(AIBase):
                 nms_dets.append(best_box)
                 raw_dets = [box for box in raw_dets if box[4] != best_box[4] or self.calculate_iou(best_box, box) < self.nms_threshold]
 
-            # 2.5 抖动过滤：NMS后、追踪器前，有超大框则丢弃整帧
-            if self.is_jitter_frame(nms_dets):
-                return []
-
-            # 3. 多目标 IoU 追踪与平滑
-            matched_track_indices = set()
-            new_tracks = []
-
-            for det in nms_dets:
-                x, y, w, h, cls_id, score = det
-                best_iou = 0
-                best_track_idx = -1
-
-                for i, track in enumerate(self.tracks):
-                    if i in matched_track_indices: continue
-                    if track['class_id'] != cls_id: continue
-                    iou = self.calculate_iou(track['box'], [x, y, w, h])
-                    if iou > best_iou:
-                        best_iou = iou
-                        best_track_idx = i
-
-                if best_iou >= self.iou_match_threshold:
-                    matched_track_indices.add(best_track_idx)
-                    track = self.tracks[best_track_idx]
-                    track['count'] = min(self.max_frames_hold, track['count'] + 1)
-                    track['score'] = score
-                    alpha = self.smooth_alpha
-                    track['box'] = [
-                        track['box'][0] * (1 - alpha) + x * alpha,
-                        track['box'][1] * (1 - alpha) + y * alpha,
-                        track['box'][2] * (1 - alpha) + w * alpha,
-                        track['box'][3] * (1 - alpha) + h * alpha
-                    ]
-                else:
-                    new_tracks.append({
-                        'class_id': cls_id,
-                        'box': [x, y, w, h],
-                        'score': score,
-                        'count': 1
-                    })
-
-            for i, track in enumerate(self.tracks):
-                if i not in matched_track_indices:
-                    track['count'] -= 1
-
-            self.tracks = [t for t in self.tracks if t['count'] > 0]
-            self.tracks.extend(new_tracks)
-
-            # 4. 生成最终绘制列表
-            final_display_res = []
-            for t in self.tracks:
-                if t['count'] >= self.require_frames:
-                    final_display_res.append([t['box'][0], t['box'][1], t['box'][2], t['box'][3], t['class_id'], t['score']])
-
-        return final_display_res
+        return nms_dets
 
     def draw_result(self, pl, dets):
         with ScopedTiming("display_draw", self.debug_mode > 0):
@@ -232,53 +163,9 @@ class YOLOv12App(AIBase):
         return top, bottom, left, right
 
 
-class AudioPlayer:
-    def __init__(self, wav_path):
-        self.wav_path = wav_path
-        self.spk = YbSpeaker()
-
-    def play_blocking(self):
-        try:
-            wf = wave.open(self.wav_path, 'rb')
-            sample_width = wf.get_sampwidth()
-            if sample_width != 2:
-                print("[Audio] ERROR: Only 16-bit WAV supported, got %d-bit" % (sample_width * 8))
-                wf.close()
-                return
-            channels = wf.get_channels()
-            framerate = wf.get_framerate()
-            CHUNK = int(framerate / 25)
-
-            self.spk.enable()
-            p = PyAudio()
-            p.initialize(CHUNK)
-            stream = p.open(
-                format=p.get_format_from_width(sample_width),
-                channels=channels,
-                rate=framerate,
-                output=True,
-                frames_per_buffer=CHUNK
-            )
-            stream.volume(vol=100)
-
-            data = wf.read_frames(CHUNK)
-            while data:
-                os.exitpoint()
-                stream.write(data)
-                data = wf.read_frames(CHUNK)
-
-            stream.stop_stream()
-            stream.close()
-            p.terminate()
-            wf.close()
-            self.spk.disable()
-        except Exception as e:
-            print("[Audio] Play failed:", e)
-
-
 if __name__ == "__main__":
     display_mode = "lcd"
-    rgb888p_size = [640, 360]
+    rgb888p_size = [1920, 1080]
 
     if display_mode == "hdmi":
         display_size = [1920, 1080]
@@ -293,9 +180,7 @@ if __name__ == "__main__":
     pl = PipeLine(rgb888p_size=rgb888p_size, display_size=display_size, display_mode=display_mode)
     pl.create()
 
-    INPUT_SIZE = [320, 320]
-
-    audio_player = AudioPlayer('/data/audio/e-bike.wav')
+    INPUT_SIZE = [640, 640]
 
     yolo_det = YOLOv12App(kmodel_path, model_input_size=INPUT_SIZE, anchors=anchors,
                           confidence_threshold=confidence_threshold, nms_threshold=nms_threshold,
@@ -303,52 +188,63 @@ if __name__ == "__main__":
     yolo_det.config_preprocess()
 
     try:
-        frame_count = 0
         while True:
-            frame_count += 1
             os.exitpoint()
             with ScopedTiming("total", 1):
                 img = pl.get_frame()
                 res = yolo_det.run(img)
                 yolo_det.draw_result(pl, res)
                 pl.show_image()
-                if frame_count % 30 == 0:
-                    gc.collect()
+                gc.collect()
 
+            # 串口状态机
             now = utime.ticks_ms()
-            detected_classes = [yolo_det.class_id[int(d[4])] for d in res]
-            ebike_present = "e-bike" in detected_classes
+            candidates = [d for d in res if yolo_det.class_id[int(d[4])] != "person"] if res else []
+            has_danger = len(candidates) > 0
+            if has_danger:
+                candidates.sort(key=lambda d: d[-1], reverse=True)
+                best_cls = yolo_det.class_id[int(candidates[0][4])]
+            else:
+                best_cls = None
 
-            if _state == 'IDLE':
-                if ebike_present:
-                    if _ebike_first_seen == 0:
-                        _ebike_first_seen = now
-                    elif utime.ticks_diff(now, _ebike_first_seen) >= _ENTER_MS:
-                        uart.write(b'1')
-                        _last_uart_send_time = now
-                        _state = 'ACTIVE'
+            if _uart_state == _UART_STATE_IDLE:
+                if has_danger and best_cls in _CLASS_UART_MAP:
+                    _uart_state = _UART_STATE_DETECTING
+                    _uart_state_entry_time = now
+                    _uart_current_class = best_cls
                 else:
-                    _ebike_first_seen = 0
-
-            elif _state == 'ACTIVE':
-                if ebike_present:
-                    _ebike_lost_time = 0
-                    audio_player.play_blocking()
-                    yolo_det.tracks = []
-                    for _ in range(6):
-                        pl.get_frame()
-                    if utime.ticks_diff(now, _last_uart_send_time) >= _HEARTBEAT_MS:
-                        uart.write(b'1')
-                        _last_uart_send_time = now
-                else:
-                    if _ebike_lost_time == 0:
-                        _ebike_lost_time = now
-                    elif utime.ticks_diff(now, _ebike_lost_time) >= _EXIT_MS:
+                    if utime.ticks_diff(now, _uart_last_send_time) >= 3000:
                         uart.write(b'0')
-                        _last_uart_send_time = now
-                        _state = 'IDLE'
-                        _ebike_first_seen = 0
-                        _ebike_lost_time = 0
+                        _uart_last_send_time = now
+
+            elif _uart_state == _UART_STATE_DETECTING:
+                if has_danger and best_cls == _uart_current_class:
+                    if utime.ticks_diff(now, _uart_state_entry_time) >= 2000:
+                        _uart_state = _UART_STATE_ALERT
+                        _uart_state_entry_time = now
+                        uart.write(_CLASS_UART_MAP[_uart_current_class])
+                        _uart_last_send_time = now
+                else:
+                    _uart_state = _UART_STATE_IDLE
+                    _uart_current_class = None
+
+            elif _uart_state == _UART_STATE_ALERT:
+                if has_danger and best_cls == _uart_current_class:
+                    if utime.ticks_diff(now, _uart_last_send_time) >= 1000:
+                        uart.write(_CLASS_UART_MAP[_uart_current_class])
+                        _uart_last_send_time = now
+                else:
+                    _uart_state = _UART_STATE_CLEARING
+                    _uart_state_entry_time = now
+
+            elif _uart_state == _UART_STATE_CLEARING:
+                if has_danger and best_cls == _uart_current_class:
+                    _uart_state = _UART_STATE_ALERT
+                elif utime.ticks_diff(now, _uart_state_entry_time) >= 1000:
+                    uart.write(b'0')
+                    _uart_last_send_time = now
+                    _uart_state = _UART_STATE_IDLE
+                    _uart_current_class = None
 
     except Exception as e:
         print(e)

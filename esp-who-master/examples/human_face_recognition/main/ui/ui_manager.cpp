@@ -23,6 +23,7 @@ namespace ui {
 UIManager::UIManager()
     : m_state(UIState::BOOT),
       m_pending_action(PendingAction::NONE),
+      m_auto_ring(false),
       m_boot_screen_obj(nullptr), m_dashboard_screen_obj(nullptr),
       m_face_id_screen_obj(nullptr), m_call_screen_obj(nullptr),
       m_back_btn(nullptr),
@@ -41,6 +42,11 @@ void UIManager::init(who::frame_cap::WhoFrameCap *frame_cap)
     m_face_id_app->run();
     m_face_id_app->pause();
 
+    // Register face match → UART callback (debounced: once per recognition session)
+    m_face_id_app->set_face_match_callback([]() {
+        UARTLink::instance().sendFaceMatch();
+    });
+
     // Init audio codec (ES8311) — independent of camera/display
     ESP_LOGI(TAG, "Step 1b: Init audio codec...");
     WebRTCCall::instance().init();
@@ -54,6 +60,11 @@ void UIManager::init(who::frame_cap::WhoFrameCap *frame_cap)
     m_dashboard = new UIDashboard(std::bind(&UIManager::switchToFaceID, this));
 
     m_dashboard->setDangerCallback([this]() {
+        m_pending_action = PendingAction::START_CALL;
+    });
+
+    m_dashboard->setDangerHighCallback([this]() {
+        m_auto_ring = true;
         m_pending_action = PendingAction::START_CALL;
     });
 
@@ -221,6 +232,11 @@ void UIManager::onWebRTCState(CallState state)
             bsp_display_lock(0);
             m_call->setStatus(1);
             bsp_display_unlock();
+        }
+        if (m_auto_ring) {
+            m_auto_ring = false;
+            ESP_LOGI(TAG, "Auto-ring triggered by DANGER-HIGH");
+            WebRTCCall::instance().sendRing();
         }
         break;
     case CallState::DISCONNECTED:

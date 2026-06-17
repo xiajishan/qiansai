@@ -58,6 +58,20 @@ void UARTLink::sendCmdAlarm()            { sendFrame("CMD", "ALARM", 0, false); 
 void UARTLink::sendCmdLight(bool on)     { sendFrame("CMD", "LIGHT", on ? 1 : 0, true); }
 void UARTLink::sendCmdFan(bool on)       { sendFrame("CMD", "FAN", on ? 1 : 0, true); }
 void UARTLink::sendCmdDoor()             { sendFrame("CMD", "DOOR", 1, true); }
+void UARTLink::sendFaceMatch() {
+    const char *frame = "FACE:MATCH\n";
+    int len = strlen(frame);
+    int written = uart_write_bytes(UART_PORT, frame, len);
+    ESP_LOGI(TAG, "TX [%d bytes]: %s", written, frame);
+}
+
+void UARTLink::sendCmdPassword(const char *password) {
+    char buf[64];
+    snprintf(buf, sizeof(buf), "PW:%s\n", password);
+    int len = strlen(buf);
+    int written = uart_write_bytes(UART_PORT, buf, len);
+    ESP_LOGI(TAG, "TX [%d bytes]: %s", written, buf);
+}
 
 void UARTLink::parseLine(const char *line) {
     // Format: TYPE:KEY=VALUE or TYPE:KEY
@@ -122,6 +136,9 @@ void UARTLink::parseLine(const char *line) {
     } else if (strcmp(key, "DANGER") == 0) {
         if (m_danger_cb) { m_danger_cb(value); ESP_LOGI(TAG, "RX → callback: DANGER=%d", value); }
         else             { ESP_LOGW(TAG, "RX → DANGER=%d but no callback registered!", value); }
+    } else if (strcmp(key, "DANGER-HIGH") == 0 || strcmp(key, "danger-high") == 0) {
+        if (m_danger_high_cb) { m_danger_high_cb(); ESP_LOGI(TAG, "RX → callback: DANGER-HIGH"); }
+        else                  { ESP_LOGW(TAG, "RX → DANGER-HIGH but no callback registered!"); }
     } else {
         ESP_LOGW(TAG, "RX unknown key='%s', no handler", key);
     }

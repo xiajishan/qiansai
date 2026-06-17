@@ -158,7 +158,7 @@ esp_err_t onenet_mqtt_init(void)
     esp_mqtt_client_register_event(s_client, ESP_EVENT_ANY_ID, mqtt_event_handler, NULL);
 
     // 启动数据上报任务监控
-    xTaskCreate(start_report_task_after_connect, "onenet_connect_wait", 2048, NULL, 4, NULL);
+    xTaskCreate(start_report_task_after_connect, "onenet_connect_wait", 4096, NULL, 4, NULL);
 
     // 启动 MQTT 客户端
     esp_err_t ret = esp_mqtt_client_start(s_client);
@@ -293,7 +293,7 @@ static void onenet_report_task(void *arg)
 // 启动数据上报任务
 static esp_err_t onenet_mqtt_start_report_task(void)
 {
-    BaseType_t ret = xTaskCreate(onenet_report_task, "onenet_report", 4096, NULL, 5, NULL);
+    BaseType_t ret = xTaskCreate(onenet_report_task, "onenet_report", 6144, NULL, 5, NULL);
     if (ret != pdPASS) {
         ESP_LOGE(TAG, "Failed to create report task");
         return ESP_FAIL;

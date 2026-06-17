@@ -138,7 +138,9 @@ bool WebRTCCall::buildMedia()
     gpio_set_level(GPIO_NUM_53, 1);
     esp_codec_dev_set_out_mute(get_playback_handle(), false);
     esp_codec_dev_set_in_mute(get_record_handle(), false);
-    ESP_LOGI(TAG, "PA ON, DAC/ADC unmuted");
+
+    esp_codec_dev_set_out_vol(get_playback_handle(), 100);
+    ESP_LOGI(TAG, "PA ON, DAC/ADC unmuted, vol=100");
 
     m_media_built = true;
     ESP_LOGI(TAG, "Audio media pipeline built");
